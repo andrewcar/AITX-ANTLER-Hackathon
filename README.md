@@ -13,7 +13,7 @@ A consent-first, non-destructive, allowlist-gated multi-agent web-vulnerability 
 - **Frontend:** a single-file vanilla HTML/CSS/JS dashboard — no build step.
 - **Optional triage:** `openai` SDK pointed at a Featherless hosted model (off unless `FEATHERLESS_API_KEY` is set).
 - **Storage:** an append-only JSONL audit log. No database.
-- **Tests:** `pytest` (1198 tests).
+- **Tests:** `pytest` (1212 tests).
 
 ## Architecture
 
@@ -69,7 +69,8 @@ Authenticated `POST /scan` and `POST /scan/stream` default to `mode: "tier2_acti
 ## Safety guardrails
 
 - **Server-side allowlist** (`ALLOWLIST` in `main.py`): an off-list host gets HTTP 403 and is never fetched. `/scan/stream` re-checks the allowlist inside the worker thread before calling the orchestrator. `GET /preview` returns a placeholder for off-list hosts without contacting them and does not follow redirects. By default (`VULNSWARM_PUBLIC_TIER1` unset or falsy) **every** scan, including Tier 1, stays on this allowlist.
-- **Public Tier 1 toggle** (`VULNSWARM_PUBLIC_TIER1`, off by default): set to `1` or `true` to allow unauthenticated Tier 1 checks on `POST /public/tier1/scan` and `POST /public/tier1/scan/stream`. The toggle applies only to `tier1_passive`. Before any target HTTP, TLS, or posture DNS lookup the server requires `consent: true`, allows only `http`/`https` on ports 80/443, rejects raw IPs / localhost / `.local` / `.internal` / single-label hosts / URL userinfo, resolves the hostname and returns HTTP 403 if any address is private, loopback, link-local, multicast, unspecified, reserved, CGNAT (`100.64.0.0/10`), or cloud metadata, applies the same checks to redirect hops (max 3), and enforces per-IP and global rate limits (`VULNSWARM_TIER1_PER_IP_LIMIT`, `VULNSWARM_TIER1_GLOBAL_LIMIT`; HTTP 429 when exceeded). Accepted and rejected requests are written to the audit log. Tier 2 still requires authentication and the allowlist.
+- **Public Tier 1 toggle** (`VULNSWARM_PUBLIC_TIER1`, off by default): set to `1` or `true` to allow unauthenticated Tier 1 checks on `POST /public/tier1/scan` and `POST /public/tier1/scan/stream`. The toggle applies only to `tier1_passive`. Before any target HTTP, TLS, or posture DNS lookup the server requires `consent: true`, allows only `http`/`https` on ports 80/443, rejects raw IPs / localhost / `.local` / `.internal` / single-label hosts / URL userinfo, resolves the hostname and returns HTTP 403 if any address is private, loopback, link-local, multicast, unspecified, reserved, CGNAT (`100.64.0.0/10`), or cloud metadata, applies the same checks to redirect hops (max 3), and enforces per-IP and global rate limits (`VULNSWARM_TIER1_PER_IP_LIMIT`, `VULNSWARM_TIER1_GLOBAL_LIMIT`; HTTP 429 when exceeded). Accepted and rejected requests are written to the audit log. Tier 2 still requires authentication and the allowlist. When this toggle is on, demo lab logins are refused with HTTP 403 and previously issued demo tokens cannot call `/me`, `/targets`, `/scan`, or `/scan/stream`. `GET /tiers` reports `demo_login_enabled: false` so the dashboard can hide the demo sign-in panel.
+- **Proxy-aware client IP** (`VULNSWARM_TRUST_PROXY`, off by default): per-IP rate limiting uses `request.client.host` only, and ignores `X-Forwarded-For` / `CF-Connecting-IP` / `Fly-Client-IP`. Set to `1`, `true`, `yes`, `on`, `cloudflare`, or `xff` behind a reverse proxy. The server then prefers a valid `CF-Connecting-IP`, else `Fly-Client-IP`, else the leftmost valid IP in `X-Forwarded-For`, and falls back to the direct peer if a header is missing or malformed.
 - **Kill switch** (`control.py`): `POST /scan/stop` with a `run_id` stops one scan; `all: true` (or no `run_id`) stops every in-flight scan. The stop flag is checked before every outbound request, so a stop takes effect mid-phase. A client disconnect also stops the scan.
 - **Kill switch** (`control.py`): `POST /scan/stop` with a `run_id` stops one scan; `all: true` (or no `run_id`) stops every in-flight scan. The stop flag is checked before every outbound request, so a stop takes effect mid-phase. A client disconnect also stops the scan.
 - **Concurrency cap and pacing** (env vars):
@@ -158,14 +159,16 @@ All findings come from deterministic checks, and each carries a machine-checkabl
 
 | Endpoint | Purpose |
 |----------|---------|
-| `POST /auth/login` | Returns a bearer token (HMAC-signed, 8 h TTL; secret from `VULNSWARM_SESSION_SECRET`) |
+| `GET /` | Serves `dashboard/index.html` for single-origin hosting. HTTP 404 if the file is absent (API-only deploy). |
+| `POST /auth/login` | Returns a bearer token (HMAC-signed, 8 h TTL; secret from `VULNSWARM_SESSION_SECRET`). Demo accounts are refused with HTTP 403 when `VULNSWARM_PUBLIC_TIER1` is on. |
 | `POST /scan` | Blocking. Defaults to Tier 2. Optional `mode`: `tier2_active` (default) or `tier1_passive`. Allowlist + auth. |
 | `POST /scan/stream` | Same as `/scan`, streamed as SSE: `scan_started`, `phase`, `agent`, `finding`, `verdict`, `scan_complete`, `error` |
 | `POST /public/tier1/scan`, `/public/tier1/scan/stream` | Dedicated Tier 1 endpoints. Always `tier1_passive`. Auth + allowlist when public mode is off; public guardrails when `VULNSWARM_PUBLIC_TIER1` is on. |
-| `GET /tiers` | Tier matrix and whether `public_tier1_enabled` is true |
+| `GET /tiers` | Tier matrix, `public_tier1_enabled`, and `demo_login_enabled` |
 | `POST /scan/stop` | Kill switch (one scan or all scans) |
 | `GET /preview` | Allowlist-gated target preview for the dashboard |
-| `GET /targets`, `/audit`, `/me`, `/health` | Lab targets, audit tail and limits, current user, liveness |
+| `GET /targets`, `/audit`, `/me` | Lab targets, audit tail and limits, current user |
+| `GET /health`, `/healthz` | Liveness: `{"ok": true, "status": "ok", "public_tier1": ...}` |
 
 ## Run it
 
@@ -176,15 +179,23 @@ pip install -r requirements.txt
 uvicorn main:app --port 8000
 ```
 
-Open `dashboard/index.html`, sign in as `erwin@local` / `demo` (or `andrew@local` / `demo`), set the target, and press **SCAN**. The signed-in lab flow still defaults to Tier 2. Choose Tier 1 for a passive posture check of an allowlisted host. Public Tier 1 stays off until `VULNSWARM_PUBLIC_TIER1=1`.
+Open `dashboard/index.html`, or browse the backend origin (`http://localhost:8000/`) when FastAPI is serving the dashboard. Sign in as `erwin@local` / `demo` (or `andrew@local` / `demo`), set the target, and press **SCAN**. The signed-in lab flow still defaults to Tier 2. Choose Tier 1 for a passive posture check of an allowlisted host. Public Tier 1 stays off until `VULNSWARM_PUBLIC_TIER1=1`. With public Tier 1 on, the dashboard defaults to the free Tier 1 view and hides demo sign-in.
 
-Tests (1198 tests in `backend/tests/`):
+The dashboard picks its API base as follows: `window.location.origin` when opened over `http:`/`https:` (except the lab nginx port `:8090`, which still uses `:8000` on the same host), and `http://localhost:8000` when opened as `file://`.
+
+Tests (1212 tests in `backend/tests/`):
 
 ```bash
 cd backend && python -m pytest tests/ -q
 ```
 
-The demo users and the dev token secret are for localhost only. Set `VULNSWARM_SESSION_SECRET` and replace `USERS` before any shared use. Optionally set `VULNSWARM_CORS_ORIGINS` (comma-separated) to lock CORS to your dashboard origins; the default allows localhost/127.0.0.1 dashboard ports and a `file://` open (`null` origin).
+The demo users and the dev token secret are for localhost only. Set `VULNSWARM_SESSION_SECRET` and replace `USERS` before any shared use. Optionally set `VULNSWARM_CORS_ORIGINS` (comma-separated) to lock CORS to your dashboard origins; the default allows localhost/127.0.0.1 dashboard ports and a `file://` open (`null` origin). Behind Cloudflare, Fly.io, Railway, or Render, set `VULNSWARM_TRUST_PROXY=1` so per-IP limits see the visitor address.
+
+### Single-container public hosting
+
+`docker-compose.yml` is unchanged for the lab: it still builds `./backend` and serves the dashboard from nginx on `:8090`.
+
+For Fly.io, Railway, Render, or any host that builds one container from the repo root, use the root `Dockerfile`. That image copies `backend/` and `dashboard/index.html`, listens on `$PORT` (default `8000`), serves the dashboard at `/`, and keeps the API on the same origin. Set `VULNSWARM_PUBLIC_TIER1=1`, `VULNSWARM_TRUST_PROXY=1`, and `VULNSWARM_SESSION_SECRET`. Point the platform health check at `GET /health`.
 
 ## Demo targets
 

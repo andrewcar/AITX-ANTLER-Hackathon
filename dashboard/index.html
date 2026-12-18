@@ -573,12 +573,14 @@
 </header>
 <main>
   <section id="loginView" class="login">
-    <h2>Sign in</h2>
-    <div class="muted" style="margin-bottom:6px">Connect to the swarm backend.</div>
-    <div class="consent-note"><span>✓</span><span><b>Consent-first.</b> The backend only scans hosts on its server-side allowlist. Probes are small, non-destructive markers that detect weaknesses — nothing is exploited.</span></div>
-    <div class="row"><input id="email" value="erwin@local" placeholder="email" autocomplete="username"/></div>
-    <div class="row"><input id="password" type="password" value="demo" placeholder="password" autocomplete="current-password"/></div>
-    <button id="loginBtn" type="button">Sign in</button>
+    <h2 id="loginTitle">Sign in</h2>
+    <div id="loginLead" class="muted" style="margin-bottom:6px">Connect to the swarm backend.</div>
+    <div id="labConsentNote" class="consent-note"><span>✓</span><span><b>Consent-first.</b> The backend only scans hosts on its server-side allowlist. Probes are small, non-destructive markers that detect weaknesses — nothing is exploited.</span></div>
+    <div id="demoLoginFields">
+      <div class="row"><input id="email" value="erwin@local" placeholder="email" autocomplete="username"/></div>
+      <div class="row"><input id="password" type="password" value="demo" placeholder="password" autocomplete="current-password"/></div>
+      <button id="loginBtn" type="button">Sign in</button>
+    </div>
     <div id="loginMsg" class="err"></div>
     <div id="publicTier1Box" class="hidden" style="margin-top:18px">
       <div class="consent-note"><span>✓</span><span><b>Tier 1 public posture.</b> A free passive check: one GET, TLS, headers, cookies, mixed content, and public DNS. It detects and reports unconfirmed observations. It does not crawl, log in, or probe extra paths.</span></div>
@@ -617,11 +619,13 @@
           <button type="submit">SCAN</button>
         </form>
         <div class="scope-note" id="scopeNote"><b>Allowlisted targets only.</b> Off-list hosts are refused by the server before any request is sent.</div>
-        <div class="section-head">
-          <h2>Lab targets</h2>
-          <button id="scanAll" class="ghost" type="button">Scan all</button>
+        <div id="labSection">
+          <div class="section-head">
+            <h2>Lab targets</h2>
+            <button id="scanAll" class="ghost" type="button">Scan all</button>
+          </div>
+          <div id="cards" class="cards"></div>
         </div>
-        <div id="cards" class="cards"></div>
         <div id="result"></div>
       </div>
       <aside id="activity" class="activity" aria-live="polite">
@@ -637,11 +641,17 @@
 </main>
 <div class="proj-hint" aria-hidden="true">PROJECTOR · press P or Esc to exit</div>
 <script>
-// Served by the tower (e.g. http://10.0.0.32:8090) → talk to the backend on that same host.
-// Opened as a local file or from localhost → the backend on this machine.
-const DEFAULT_API = /^https?:$/.test(location.protocol) && location.hostname
-  ? location.protocol + "//" + location.hostname + ":8000"
-  : "http://127.0.0.1:8000";
+// Same-origin when FastAPI serves this file. The nginx :8090 lab dashboard still
+// talks to the backend on :8000. file:// falls back to localhost:8000.
+function defaultApiBase() {
+  const proto = location.protocol;
+  const port = String(location.port || "");
+  if (proto === "file:" || !location.hostname) return "http://localhost:8000";
+  if (port === "8090") return proto + "//" + location.hostname + ":8000";
+  if (proto === "http:" || proto === "https:") return location.origin;
+  return "http://localhost:8000";
+}
+const DEFAULT_API = defaultApiBase();
 const TIER2_PHASES = ["AUTH", "MAP", "PLAN", "SWARM", "VERIFY", "REPORT"];
 const TIER1_PHASES = ["FETCH", "POSTURE", "REPORT"];
 let PHASES = TIER2_PHASES.slice();
@@ -655,7 +665,7 @@ const PHASE_COPY = {
   FETCH: ["Fetching the target", "One GET, TLS handshake, and public DNS — no crawl"],
   POSTURE: ["Reading posture", "Headers, cookies, mixed content, TLS, DNS, passive banners"],
 };
-let tierConfig = { public_tier1_enabled: false, tiers: [] };
+let tierConfig = { public_tier1_enabled: false, demo_login_enabled: true, tiers: [] };
 let publicMode = false;
 // Agent colors are kept clear of the severity palette so a drone's identity never reads as a severity.
 const AGENT_COLOR = {
@@ -733,13 +743,36 @@ function paintTierCards() {
   if (tier2) tier2.disabled = !!publicMode;
 }
 
+function publicLandingWithoutDemo() {
+  return !!(tierConfig.public_tier1_enabled && tierConfig.demo_login_enabled === false);
+}
+
+function applyDemoLoginVisibility() {
+  const hideDemo = publicLandingWithoutDemo();
+  const fields = $("demoLoginFields");
+  const note = $("labConsentNote");
+  const title = $("loginTitle");
+  const lead = $("loginLead");
+  if (fields) fields.classList.toggle("hidden", hideDemo);
+  if (note) note.classList.toggle("hidden", hideDemo);
+  if (title) title.textContent = hideDemo ? "Tier 1 Passive Posture Check" : "Sign in";
+  if (lead) {
+    lead.textContent = hideDemo
+      ? "Free public posture check. Consent is required before a scan starts."
+      : "Connect to the swarm backend.";
+  }
+}
+
 async function loadTiers() {
   try {
-    const res = await fetch(store.api + "/tiers");
+    const apiBase = ($("api") && $("api").value.trim()) || store.api;
+    const res = await fetch(apiBase + "/tiers");
     if (res.ok) tierConfig = await res.json();
   } catch {}
   const box = $("publicTier1Box");
-  if (box) box.classList.toggle("hidden", !tierConfig.public_tier1_enabled);
+  const hideDemo = publicLandingWithoutDemo();
+  if (box) box.classList.toggle("hidden", !tierConfig.public_tier1_enabled || hideDemo);
+  applyDemoLoginVisibility();
 }
 
 function enterApp(email) {
@@ -749,27 +782,37 @@ function enterApp(email) {
   $("logout").classList.remove("hidden");
   $("who").textContent = email || "";
   paintTierCards();
+  const lab = $("labSection");
+  if (lab) lab.classList.remove("hidden");
   loadTargets();
   startAudit();
 }
 
-function enterPublicApp() {
-  if (!$("publicConsent") || !$("publicConsent").checked) {
+function enterPublicApp(opts) {
+  const requireConsent = !opts || opts.requireConsent !== false;
+  if (requireConsent && (!$("publicConsent") || !$("publicConsent").checked)) {
     $("loginMsg").textContent = "Consent is required for a public Tier 1 check.";
     return;
   }
   publicMode = true;
+  store.token = null;
   store.api = $("api").value.trim() || DEFAULT_API;
   $("loginView").classList.add("hidden");
   $("appView").classList.remove("hidden");
-  $("logout").classList.remove("hidden");
+  $("logout").classList.toggle("hidden", publicLandingWithoutDemo());
   $("who").textContent = "public Tier 1";
   const tier1 = document.querySelector("input[name=scanMode][value=tier1_passive]");
   if (tier1) tier1.checked = true;
-  $("scanConsent").checked = true;
+  if ($("scanConsent")) $("scanConsent").checked = false;
   paintTierCards();
   $("cards").innerHTML = "";
   $("scanAll").classList.add("hidden");
+  const lab = $("labSection");
+  if (lab) lab.classList.add("hidden");
+}
+
+function enterPublicLanding() {
+  enterPublicApp({ requireConsent: false });
 }
 
 async function loadTargets() {
@@ -2304,7 +2347,11 @@ function doLogout(){
   $("loginView").classList.remove("hidden");
   $("who").textContent = "";
   $("scanAll").classList.remove("hidden");
-  loadTiers();
+  const lab = $("labSection");
+  if (lab) lab.classList.remove("hidden");
+  loadTiers().then(() => {
+    if (publicLandingWithoutDemo()) enterPublicLanding();
+  });
 }
 
 function onScanForm(e) {
@@ -2327,8 +2374,14 @@ if ($("publicContinue")) $("publicContinue").addEventListener("click", enterPubl
 document.querySelectorAll("input[name=scanMode]").forEach(el => el.addEventListener("change", paintTierCards));
 $("api").value = store.api;
 if (/[?&]projector=1\b/.test(location.search)) setProjector(true);
-loadTiers();
-if (store.token) enterApp("");
+loadTiers().then(() => {
+  if (publicLandingWithoutDemo()) {
+    store.token = null;
+    enterPublicLanding();
+    return;
+  }
+  if (store.token) enterApp("");
+});
 </script>
 </body>
 </html>

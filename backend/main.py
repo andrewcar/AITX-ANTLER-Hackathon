@@ -28,6 +28,7 @@ import secrets
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 from typing import Literal
 from urllib.parse import urlparse
 
@@ -35,7 +36,7 @@ import socket
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
@@ -74,6 +75,13 @@ USERS = {
     "erwin@local": "demo",
     "andrew@local": "demo",
 }
+
+DEMO_LOGIN_DISABLED = "Demo logins are disabled in public Tier 1 mode"
+
+
+def demo_login_enabled() -> bool:
+    """Demo lab accounts stay available unless public Tier 1 hosting is on."""
+    return not tier1_guard.public_tier1_enabled()
 
 # The ONLY hosts the swarm is allowed to touch. Everything we own, nothing else.
 # Fill with your tower's hosted sites. A target not in here is rejected at /scan.
@@ -148,8 +156,19 @@ def _decode_token(token: str) -> str:
     return data["sub"]
 
 
+def _reject_demo_token(user: str) -> None:
+    if demo_login_enabled() or user not in USERS:
+        return
+    audit.record(
+        "login", actor=user, status="rejected", detail="demo_token_disabled",
+    )
+    raise HTTPException(403, DEMO_LOGIN_DISABLED)
+
+
 def verify_token(creds: HTTPAuthorizationCredentials = Depends(bearer)) -> str:
-    return _decode_token(creds.credentials)
+    user = _decode_token(creds.credentials)
+    _reject_demo_token(user)
+    return user
 
 
 def optional_user(
@@ -157,7 +176,12 @@ def optional_user(
 ) -> str | None:
     if creds is None or not creds.credentials:
         return None
-    return _decode_token(creds.credentials)
+    user = _decode_token(creds.credentials)
+    # A leftover demo token must not block the unauthenticated public Tier 1
+    # path. Treat it as anonymous; authenticated lab routes still refuse it.
+    if not demo_login_enabled() and user in USERS:
+        return None
+    return user
 
 
 # --- models ------------------------------------------------------------------
@@ -186,6 +210,14 @@ class StopIn(BaseModel):
 # --- routes ------------------------------------------------------------------
 @app.post("/auth/login")
 def login(body: LoginIn):
+    if not demo_login_enabled() and body.email in USERS:
+        audit.record(
+            "login",
+            actor=body.email,
+            status="rejected",
+            detail="demo_login_disabled",
+        )
+        raise HTTPException(403, DEMO_LOGIN_DISABLED)
     if USERS.get(body.email) != body.password:
         raise HTTPException(401, "invalid credentials")
     return {"token": make_token(body.email), "email": body.email}
@@ -231,7 +263,7 @@ def _refuse_scope(url: str, user: str) -> str:
 
 
 def _client_ip(request: Request) -> str:
-    return request.client.host if request.client else ""
+    return tier1_guard.client_ip(request)
 
 
 def _audit_reject(url: str, actor: str, detail: str) -> None:
@@ -385,7 +417,7 @@ def scan(body: ScanIn, request: Request, user: str = Depends(verify_token)):
     if result.get("status") == "cancelled":
         raise HTTPException(409, "scan stopped")
 
-    client_ip = request.client.host if request.client else ""
+    client_ip = _client_ip(request)
     recon = result.get("recon") if isinstance(result.get("recon"), dict) else {}
     return {
         "target": body.url,
@@ -579,6 +611,7 @@ def tiers():
     public_on = tier1_guard.public_tier1_enabled()
     return {
         "public_tier1_enabled": public_on,
+        "demo_login_enabled": demo_login_enabled(),
         "tiers": [
             {
                 "id": "tier1_passive",
@@ -752,6 +785,33 @@ def audit_recent(limit: int = 40, user: str = Depends(verify_token)):
     }
 
 
+def _dashboard_index() -> Path | None:
+    """Locate dashboard/index.html from backend/, repo root, or a container layout."""
+    here = Path(__file__).resolve().parent
+    candidates = (
+        here.parent / "dashboard" / "index.html",
+        here / "dashboard" / "index.html",
+    )
+    for path in candidates:
+        if path.is_file():
+            return path
+    return None
+
+
+@app.get("/")
+def dashboard_index():
+    """Serve the single-file dashboard for same-origin public hosting."""
+    path = _dashboard_index()
+    if path is None:
+        raise HTTPException(404, "dashboard is not available in this deployment")
+    return FileResponse(path, media_type="text/html")
+
+
 @app.get("/health")
+@app.get("/healthz")
 def health():
-    return {"ok": True}
+    return {
+        "ok": True,
+        "status": "ok",
+        "public_tier1": tier1_guard.public_tier1_enabled(),
+    }

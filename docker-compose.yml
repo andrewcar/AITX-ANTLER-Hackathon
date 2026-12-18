@@ -14,6 +14,8 @@
 
 services:
   backend:
+    # Lab stack stays on backend/Dockerfile (API on :8000). Public single-container
+    # hosting uses the repo-root Dockerfile, which also serves dashboard/index.html.
     build: ./backend
     ports:
       - "8000:8000"          # published on all tower interfaces -> reachable over LAN
