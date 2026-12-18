@@ -515,7 +515,8 @@ def test_public_mode_blocks_redirect_to_private_host(monkeypatch):
 def test_public_mode_still_blocks_tier2_off_allowlist(monkeypatch):
     monkeypatch.setenv("VULNSWARM_PUBLIC_TIER1", "1")
     client = TestClient(main.app)
-    token = _login(client)
+    # Demo login is refused in public mode; a previously issued demo token is too.
+    token = main.make_token("erwin@local")
     denied = client.post(
         "/scan",
         json={"url": PUBLIC_URL, "mode": "tier2_active"},

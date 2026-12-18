@@ -19,6 +19,7 @@ from urllib.parse import urlparse
 import dns_posture
 
 _TRUE = {"1", "true", "yes", "on"}
+_TRUST_PROXY_ON = _TRUE | {"cloudflare", "xff"}
 
 _BLOCKED_HOSTS = {"localhost", "localhost.localdomain"}
 _BLOCKED_SUFFIXES = (".local", ".internal", ".localhost", ".localdomain")
@@ -52,6 +53,70 @@ class GuardError(Exception):
 def public_tier1_enabled() -> bool:
     raw = (os.environ.get("VULNSWARM_PUBLIC_TIER1") or "").strip().lower()
     return raw in _TRUE
+
+
+def trust_proxy_enabled() -> bool:
+    """True when a reverse proxy is trusted to supply the visitor IP.
+
+    Off by default so a direct client cannot spoof ``X-Forwarded-For`` or
+    ``CF-Connecting-IP`` and walk around the per-IP rate limit.
+    """
+    raw = (os.environ.get("VULNSWARM_TRUST_PROXY") or "").strip().lower()
+    return raw in _TRUST_PROXY_ON
+
+
+def parse_ip(value: str) -> str | None:
+    """Return a canonical IP string, or None when ``value`` is not a clean IP."""
+    raw = (value or "").strip().strip('"').strip("'")
+    if not raw:
+        return None
+    if raw.startswith("[") and "]" in raw:
+        raw = raw[1:raw.find("]")]
+    try:
+        return str(ipaddress.ip_address(raw))
+    except ValueError:
+        return None
+
+
+def _header(request, name: str) -> str:
+    headers = getattr(request, "headers", None)
+    if headers is None:
+        return ""
+    try:
+        value = headers.get(name)
+    except Exception:
+        return ""
+    return value or ""
+
+
+def direct_client_ip(request) -> str:
+    client = getattr(request, "client", None)
+    if client is None:
+        return ""
+    return getattr(client, "host", "") or ""
+
+
+def client_ip(request) -> str:
+    """Visitor IP for per-IP rate limiting.
+
+    When ``VULNSWARM_TRUST_PROXY`` is off, only ``request.client.host`` is used.
+    When it is on, prefer ``CF-Connecting-IP``, then ``Fly-Client-IP``, then the
+    leftmost valid address in ``X-Forwarded-For``, falling back to the direct
+    peer. Malformed header values are ignored.
+    """
+    direct = direct_client_ip(request)
+    if not trust_proxy_enabled():
+        return direct
+    for header in ("cf-connecting-ip", "fly-client-ip"):
+        parsed = parse_ip(_header(request, header))
+        if parsed:
+            return parsed
+    forwarded = _header(request, "x-forwarded-for")
+    for part in forwarded.split(","):
+        parsed = parse_ip(part)
+        if parsed:
+            return parsed
+    return direct
 
 
 def _int_env(name: str, default: int) -> int:

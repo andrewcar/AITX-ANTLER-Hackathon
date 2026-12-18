@@ -15,6 +15,8 @@ def _isolate_guardrails(monkeypatch, tmp_path):
     monkeypatch.setenv("VULNSWARM_MAX_CONCURRENT_SCANS", "8")
     monkeypatch.setenv("VULNSWARM_REQUEST_INTERVAL_MS", "0")
     monkeypatch.setenv("VULNSWARM_GLOBAL_REQUEST_INTERVAL_MS", "0")
+    monkeypatch.delenv("VULNSWARM_PUBLIC_TIER1", raising=False)
+    monkeypatch.delenv("VULNSWARM_TRUST_PROXY", raising=False)
     import control
     import dns_posture
     import passive_http
