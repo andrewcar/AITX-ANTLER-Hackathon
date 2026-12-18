@@ -256,4 +256,5 @@ CHECK = CveCheck(
         "input, no uploads, no writes."
     ),
     run=run,
+    passive=True,
 )

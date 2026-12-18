@@ -28,6 +28,7 @@ import secrets
 import time
 import urllib.error
 import urllib.request
+from typing import Literal
 from urllib.parse import urlparse
 
 import socket
@@ -41,6 +42,7 @@ from pydantic import BaseModel
 import audit
 import control
 import streaming
+import tier1_guard
 
 log = logging.getLogger("vulnswarm")
 
@@ -116,6 +118,7 @@ app.add_middleware(
 )
 
 bearer = HTTPBearer(auto_error=True)
+optional_bearer = HTTPBearer(auto_error=False)
 
 
 # --- tiny signed-token helpers (no external dep, good enough for the slice) ---
@@ -131,8 +134,7 @@ def make_token(email: str) -> str:
     return _sign(payload_hex)
 
 
-def verify_token(creds: HTTPAuthorizationCredentials = Depends(bearer)) -> str:
-    token = creds.credentials
+def _decode_token(token: str) -> str:
     try:
         payload_hex, sig = token.rsplit(".", 1)
     except ValueError:
@@ -146,6 +148,18 @@ def verify_token(creds: HTTPAuthorizationCredentials = Depends(bearer)) -> str:
     return data["sub"]
 
 
+def verify_token(creds: HTTPAuthorizationCredentials = Depends(bearer)) -> str:
+    return _decode_token(creds.credentials)
+
+
+def optional_user(
+    creds: HTTPAuthorizationCredentials | None = Depends(optional_bearer),
+) -> str | None:
+    if creds is None or not creds.credentials:
+        return None
+    return _decode_token(creds.credentials)
+
+
 # --- models ------------------------------------------------------------------
 class LoginIn(BaseModel):
     email: str
@@ -154,6 +168,14 @@ class LoginIn(BaseModel):
 
 class ScanIn(BaseModel):
     url: str
+    mode: Literal["tier1_passive", "tier2_active"] = "tier2_active"
+    consent: bool = False
+
+
+class PublicTier1In(BaseModel):
+    url: str
+    consent: bool = False
+    mode: str | None = None
 
 
 class StopIn(BaseModel):
@@ -208,6 +230,67 @@ def _refuse_scope(url: str, user: str) -> str:
         raise HTTPException(403, str(e))
 
 
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client else ""
+
+
+def _audit_reject(url: str, actor: str, detail: str) -> None:
+    audit.record("scan", actor=actor or "anonymous", target=url, status="rejected", detail=detail)
+
+
+def _guard_http(err: tier1_guard.GuardError, url: str, actor: str) -> None:
+    _audit_reject(url, actor, err.audit_detail)
+    headers = {"Retry-After": "60"} if err.status == 429 else None
+    raise HTTPException(err.status, err.detail, headers=headers)
+
+
+def _tier1_host(url: str, user: str | None, consent: bool, request: Request, *, public_endpoint: bool) -> tuple[str, bool]:
+    """Return (host, public_mode). Never contacts the target.
+
+    Authenticated lab scans stay on ALLOWLIST. Public mode, when enabled, applies
+    only to Tier 1 and only after consent, URL checks, rate limits, and SSRF
+    resolution.
+    """
+    actor = user or "anonymous"
+    public_on = tier1_guard.public_tier1_enabled()
+    if public_endpoint and public_on and user is None:
+        try:
+            info = tier1_guard.prepare_public_target(
+                url, consent=consent, client_ip=_client_ip(request),
+            )
+        except tier1_guard.GuardError as e:
+            _guard_http(e, url, actor)
+        audit.record(
+            "scan", actor=actor, target=url, status="accepted",
+            detail="consent", consent=True,
+        )
+        return info["host"], True
+    if public_endpoint and public_on and user is not None:
+        # Signed-in callers may still use the public Tier 1 path for a public host.
+        try:
+            allowlisted_host(url)
+            return urlparse(url).hostname or "", False
+        except ScopeError:
+            try:
+                info = tier1_guard.prepare_public_target(
+                    url, consent=consent, client_ip=_client_ip(request),
+                )
+            except tier1_guard.GuardError as e:
+                _guard_http(e, url, actor)
+            audit.record(
+                "scan", actor=actor, target=url, status="accepted",
+                detail="consent", consent=True,
+            )
+            return info["host"], True
+    if user is None:
+        _audit_reject(url, actor, "public_tier1_disabled")
+        raise HTTPException(
+            403,
+            "public Tier 1 is disabled; sign in and use an allowlisted target",
+        )
+    return _refuse_scope(url, user), False
+
+
 def _lease_or_429(url: str, user: str) -> control.ScanLease:
     try:
         return control.acquire(target=url, actor=user)
@@ -259,11 +342,25 @@ def machine_provenance(client_ip: str, host: str, server_banner: str) -> dict:
     }
 
 
+def _execute_scan(url: str, mode: str, lease: control.ScanLease, on_event=None, should_stop=None, public_mode: bool = False):
+    import orchestrator
+
+    if mode == "tier1_passive":
+        return orchestrator.run_passive_scan(
+            url,
+            on_event=on_event,
+            should_stop=should_stop,
+            run_id=lease.run_id,
+            public_mode=public_mode,
+        )
+    return orchestrator.run_scan(
+        url, on_event=on_event, should_stop=should_stop, run_id=lease.run_id,
+    )
+
+
 @app.post("/scan")
 def scan(body: ScanIn, request: Request, user: str = Depends(verify_token)):
     """Validate scope, run the swarm, return the finished report."""
-    import orchestrator
-
     host = _refuse_scope(body.url, user)
     lease = _lease_or_429(body.url, user)
     try:
@@ -272,9 +369,12 @@ def scan(body: ScanIn, request: Request, user: str = Depends(verify_token)):
                 "scan", run_id=lease.run_id, actor=user, target=body.url, status="started",
             )
             try:
-                result = orchestrator.run_scan(
-                    body.url, should_stop=lease.stopped, run_id=lease.run_id,
+                result = _execute_scan(
+                    body.url, body.mode, lease, should_stop=lease.stopped, public_mode=False,
                 )
+            except tier1_guard.GuardError as e:
+                _audit_outcome(lease, None, error=e.audit_detail)
+                _guard_http(e, body.url, user)
             except Exception as e:
                 _audit_outcome(lease, None, error=type(e).__name__)
                 raise HTTPException(502, f"scan failed: {type(e).__name__}: {e}")
@@ -286,53 +386,57 @@ def scan(body: ScanIn, request: Request, user: str = Depends(verify_token)):
         raise HTTPException(409, "scan stopped")
 
     client_ip = request.client.host if request.client else ""
+    recon = result.get("recon") if isinstance(result.get("recon"), dict) else {}
     return {
         "target": body.url,
         "requested_by": user,
         "status": "complete",
-        "machines": machine_provenance(client_ip, host, result["recon"]["server"]),
+        "mode": body.mode,
+        "machines": machine_provenance(client_ip, host, recon.get("server") or ""),
         **result,  # recon, specialists_run, model, ai_available, findings, summary
     }
 
 
-@app.post("/scan/stream")
-def scan_stream(body: ScanIn, request: Request, user: str = Depends(verify_token)):
-    """Same swarm as /scan, pushed as Server-Sent Events while it runs.
-
-    Refuses with HTTP 403 before the response starts when the host is not on
-    ALLOWLIST, and with HTTP 429 when the concurrency cap is full. The worker
-    checks the allowlist again before calling the orchestrator.
-
-    Events (JSON, one per message, `type` field):
-      scan_started, phase, agent, finding, verdict, scan_complete, error
-
-    Disconnect, POST /scan/stop, and POST /scan/stop with all=true set the
-    lease event. Recon checks that event on every outbound request.
-    """
-    import orchestrator
-
-    host = _refuse_scope(body.url, user)
-    lease = _lease_or_429(body.url, user)
-    client_ip = request.client.host if request.client else ""
-    target_url = body.url
+def _stream_scan(
+    *,
+    url: str,
+    mode: str,
+    user: str | None,
+    host: str,
+    lease: control.ScanLease,
+    client_ip: str,
+    public_mode: bool,
+):
+    actor = user or "anonymous"
 
     def produce(on_event, stop):
         try:
-            # Backstop: never call the orchestrator for a host the allowlist rejects,
-            # even if a future caller starts the thread without the handler check.
-            try:
-                allowlisted_host(target_url)
-            except ScopeError as e:
-                audit.record(
-                    "scan", run_id=lease.run_id, actor=user, target=target_url,
-                    status="rejected", detail="allowlist",
-                )
-                on_event({"type": "error", "message": str(e)})
-                return
+            if public_mode:
+                try:
+                    tier1_guard.validate_public_url(url)
+                    tier1_guard.resolve_and_check(host)
+                except tier1_guard.GuardError as e:
+                    audit.record(
+                        "scan", run_id=lease.run_id, actor=actor, target=url,
+                        status="rejected", detail=e.audit_detail,
+                    )
+                    on_event({"type": "error", "message": e.detail})
+                    return
+            else:
+                try:
+                    allowlisted_host(url)
+                except ScopeError as e:
+                    audit.record(
+                        "scan", run_id=lease.run_id, actor=actor, target=url,
+                        status="rejected", detail="allowlist",
+                    )
+                    on_event({"type": "error", "message": str(e)})
+                    return
 
             def wrapped(ev: dict):
                 if ev.get("type") in ("scan_started", "scan_complete"):
-                    ev["requested_by"] = user
+                    ev["requested_by"] = actor
+                    ev["mode"] = mode
                 if ev.get("type") == "scan_complete":
                     recon = ev.get("recon") if isinstance(ev.get("recon"), dict) else {}
                     ev["machines"] = machine_provenance(
@@ -342,11 +446,12 @@ def scan_stream(body: ScanIn, request: Request, user: str = Depends(verify_token
 
             with control.scope(lease):
                 audit.record(
-                    "scan", run_id=lease.run_id, actor=user, target=target_url, status="started",
+                    "scan", run_id=lease.run_id, actor=actor, target=url, status="started",
                 )
                 try:
-                    result = orchestrator.run_scan(
-                        target_url, on_event=wrapped, should_stop=stop.is_set, run_id=lease.run_id,
+                    result = _execute_scan(
+                        url, mode, lease, on_event=wrapped, should_stop=stop.is_set,
+                        public_mode=public_mode,
                     )
                 except Exception as e:
                     _audit_outcome(lease, None, error=type(e).__name__)
@@ -364,6 +469,146 @@ def scan_stream(body: ScanIn, request: Request, user: str = Depends(verify_token
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@app.post("/scan/stream")
+def scan_stream(body: ScanIn, request: Request, user: str = Depends(verify_token)):
+    """Same swarm as /scan, pushed as Server-Sent Events while it runs.
+
+    Refuses with HTTP 403 before the response starts when the host is not on
+    ALLOWLIST, and with HTTP 429 when the concurrency cap is full. The worker
+    checks the allowlist again before calling the orchestrator.
+
+    Events (JSON, one per message, `type` field):
+      scan_started, phase, agent, finding, verdict, scan_complete, error
+
+    Disconnect, POST /scan/stop, and POST /scan/stop with all=true set the
+    lease event. Recon checks that event on every outbound request.
+    """
+    host = _refuse_scope(body.url, user)
+    lease = _lease_or_429(body.url, user)
+    return _stream_scan(
+        url=body.url,
+        mode=body.mode,
+        user=user,
+        host=host,
+        lease=lease,
+        client_ip=_client_ip(request),
+        public_mode=False,
+    )
+
+
+def _reject_tier_override(mode: str | None, url: str, actor: str) -> None:
+    if mode and mode not in ("tier1_passive", "tier1", ""):
+        _audit_reject(url, actor, "tier_override")
+        raise HTTPException(403, "public Tier 1 endpoints cannot run Tier 2 or Tier 3")
+
+
+def _public_tier1_start(body: PublicTier1In, request: Request, user: str | None):
+    actor = user or "anonymous"
+    _reject_tier_override(body.mode, body.url, actor)
+    host, public_mode = _tier1_host(
+        body.url, user, body.consent, request, public_endpoint=True,
+    )
+    lease = _lease_or_429(body.url, actor)
+    return host, public_mode, lease, actor
+
+
+@app.post("/public/tier1/scan")
+@app.post("/tier1/scan")
+def public_tier1_scan(
+    body: PublicTier1In, request: Request, user: str | None = Depends(optional_user),
+):
+    """Tier 1 passive posture check. Always forces mode=tier1_passive."""
+    host, public_mode, lease, actor = _public_tier1_start(body, request, user)
+    try:
+        with control.scope(lease):
+            audit.record(
+                "scan", run_id=lease.run_id, actor=actor, target=body.url, status="started",
+            )
+            try:
+                result = _execute_scan(
+                    body.url, "tier1_passive", lease,
+                    should_stop=lease.stopped, public_mode=public_mode,
+                )
+            except tier1_guard.GuardError as e:
+                _audit_outcome(lease, None, error=e.audit_detail)
+                _guard_http(e, body.url, actor)
+            except Exception as e:
+                _audit_outcome(lease, None, error=type(e).__name__)
+                raise HTTPException(502, f"scan failed: {type(e).__name__}: {e}")
+            _audit_outcome(lease, result)
+    finally:
+        control.release(lease.run_id)
+
+    if result.get("status") == "cancelled":
+        raise HTTPException(409, "scan stopped")
+
+    recon = result.get("recon") if isinstance(result.get("recon"), dict) else {}
+    return {
+        "target": body.url,
+        "requested_by": actor,
+        "status": "complete",
+        "mode": "tier1_passive",
+        "machines": machine_provenance(_client_ip(request), host, recon.get("server") or ""),
+        **result,
+    }
+
+
+@app.post("/public/tier1/scan/stream")
+@app.post("/tier1/scan/stream")
+def public_tier1_scan_stream(
+    body: PublicTier1In, request: Request, user: str | None = Depends(optional_user),
+):
+    host, public_mode, lease, actor = _public_tier1_start(body, request, user)
+    return _stream_scan(
+        url=body.url,
+        mode="tier1_passive",
+        user=user,
+        host=host,
+        lease=lease,
+        client_ip=_client_ip(request),
+        public_mode=public_mode,
+    )
+
+
+@app.get("/tiers")
+@app.get("/config/tiers")
+def tiers():
+    """Tier matrix and whether public Tier 1 is enabled. No scan is started."""
+    public_on = tier1_guard.public_tier1_enabled()
+    return {
+        "public_tier1_enabled": public_on,
+        "tiers": [
+            {
+                "id": "tier1_passive",
+                "name": "Tier 1 — Free Passive Posture Check",
+                "access": "public" if public_on else "allowlist",
+                "active_probes": False,
+                "summary": (
+                    "Detects posture from a single GET plus TLS and public DNS "
+                    "(SPF/DMARC/CAA). Findings are unconfirmed observations."
+                ),
+            },
+            {
+                "id": "tier2_active",
+                "name": "Tier 2 — Active Non-Destructive Swarm",
+                "access": "authenticated_allowlist",
+                "active_probes": True,
+                "summary": (
+                    "Gated: requires account sign-in and formal permission / "
+                    "server allowlist. Non-destructive detection only."
+                ),
+            },
+            {
+                "id": "tier3_authorized",
+                "name": "Tier 3 — Full Authorized Assessment",
+                "access": "locked",
+                "active_probes": True,
+                "summary": "Paid / formal authorization. Locked and not exposed.",
+            },
+        ],
+    }
 
 
 @app.post("/scan/stop")
