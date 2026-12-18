@@ -165,4 +165,5 @@ CHECK = CveCheck(
         "FastCGI traffic, no direct FPM port connection, no exploit payload."
     ),
     run=run,
+    passive=True,
 )

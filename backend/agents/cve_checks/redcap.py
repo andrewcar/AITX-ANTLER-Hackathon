@@ -155,4 +155,5 @@ CHECK = CveCheck(
         "no payloads, no file paths, no malformed input, and no extra GET."
     ),
     run=run,
+    passive=True,
 )

@@ -13,7 +13,7 @@ A consent-first, non-destructive, allowlist-gated multi-agent web-vulnerability 
 - **Frontend:** a single-file vanilla HTML/CSS/JS dashboard — no build step.
 - **Optional triage:** `openai` SDK pointed at a Featherless hosted model (off unless `FEATHERLESS_API_KEY` is set).
 - **Storage:** an append-only JSONL audit log. No database.
-- **Tests:** `pytest` (1180 tests).
+- **Tests:** `pytest` (1198 tests).
 
 ## Architecture
 
@@ -49,14 +49,28 @@ flowchart LR
 | REPORT | `reporter.py` | Dedupes, assigns stable ids, ranks by verdict, then severity, then source (deterministic first). |
 
 Specialists:
-- **config_headers**: missing security headers, insecure cookies, version banners.
+- **config_headers**: missing security headers, insecure cookies (`HttpOnly`, `Secure`, `SameSite`), version banners.
 - **exposed_paths**: sensitive paths that are actually reachable. A random-path baseline, file-type checks, and content signatures suppress catch-all false positives (e.g. Juice Shop answers 200 for any path).
 - **injection**: reflected XSS, error-based and boolean-blind SQLi, command injection, and LFI on one form field or query parameter.
 - **CVE registry** (`misconfig`, `recon`, `auth`, `secrets`): one work unit per entry in `backend/agents/cve_checks/`. See **Exploited-CVE checks**.
 
+## Scan tiers
+
+Swarmageddon detects weaknesses. It does not exploit them. Findings from a posture check are unconfirmed observations.
+
+| Tier | Who can run it | What it does |
+|------|----------------|--------------|
+| **Tier 1 — Free Passive Posture Check** | Signed-in allowlisted lab use by default. Unauthenticated public use only when `VULNSWARM_PUBLIC_TIER1` is on. | One normal GET of the requested URL (bounded redirects), an optional HTTP→HTTPS check, one TLS handshake, public DNS for SPF/DMARC/CAA, security headers, cookie flags, mixed-content inspection of the fetched HTML, and CVE checks marked `passive=True` (zero extra requests). No login, crawl, `exposed_paths`, injection, Brotli probe, extra path GET, or verifier re-fetch. |
+| **Tier 2 — Active Non-Destructive Swarm** | Account sign-in **and** the server `ALLOWLIST`. Always gated, even if public Tier 1 is enabled. | The existing six-phase swarm: AUTH, MAP, PLAN, SWARM, VERIFY, REPORT. |
+| **Tier 3 — Full Authorized Assessment** | Locked. Not exposed. | Paid, formal authorization. |
+
+Authenticated `POST /scan` and `POST /scan/stream` default to `mode: "tier2_active"` so existing lab callers stay on the full swarm. Pass `mode: "tier1_passive"` for a signed-in Tier 1 check of an allowlisted host.
+
 ## Safety guardrails
 
-- **Server-side allowlist** (`ALLOWLIST` in `main.py`): an off-list host gets HTTP 403 and is never fetched. `/scan/stream` re-checks the allowlist inside the worker thread before calling the orchestrator. `GET /preview` returns a placeholder for off-list hosts without contacting them and does not follow redirects.
+- **Server-side allowlist** (`ALLOWLIST` in `main.py`): an off-list host gets HTTP 403 and is never fetched. `/scan/stream` re-checks the allowlist inside the worker thread before calling the orchestrator. `GET /preview` returns a placeholder for off-list hosts without contacting them and does not follow redirects. By default (`VULNSWARM_PUBLIC_TIER1` unset or falsy) **every** scan, including Tier 1, stays on this allowlist.
+- **Public Tier 1 toggle** (`VULNSWARM_PUBLIC_TIER1`, off by default): set to `1` or `true` to allow unauthenticated Tier 1 checks on `POST /public/tier1/scan` and `POST /public/tier1/scan/stream`. The toggle applies only to `tier1_passive`. Before any target HTTP, TLS, or posture DNS lookup the server requires `consent: true`, allows only `http`/`https` on ports 80/443, rejects raw IPs / localhost / `.local` / `.internal` / single-label hosts / URL userinfo, resolves the hostname and returns HTTP 403 if any address is private, loopback, link-local, multicast, unspecified, reserved, CGNAT (`100.64.0.0/10`), or cloud metadata, applies the same checks to redirect hops (max 3), and enforces per-IP and global rate limits (`VULNSWARM_TIER1_PER_IP_LIMIT`, `VULNSWARM_TIER1_GLOBAL_LIMIT`; HTTP 429 when exceeded). Accepted and rejected requests are written to the audit log. Tier 2 still requires authentication and the allowlist.
+- **Kill switch** (`control.py`): `POST /scan/stop` with a `run_id` stops one scan; `all: true` (or no `run_id`) stops every in-flight scan. The stop flag is checked before every outbound request, so a stop takes effect mid-phase. A client disconnect also stops the scan.
 - **Kill switch** (`control.py`): `POST /scan/stop` with a `run_id` stops one scan; `all: true` (or no `run_id`) stops every in-flight scan. The stop flag is checked before every outbound request, so a stop takes effect mid-phase. A client disconnect also stops the scan.
 - **Concurrency cap and pacing** (env vars):
   - `VULNSWARM_MAX_CONCURRENT_SCANS`: default `2`. Additional scans get HTTP 429.
@@ -145,8 +159,10 @@ All findings come from deterministic checks, and each carries a machine-checkabl
 | Endpoint | Purpose |
 |----------|---------|
 | `POST /auth/login` | Returns a bearer token (HMAC-signed, 8 h TTL; secret from `VULNSWARM_SESSION_SECRET`) |
-| `POST /scan` | Blocking: runs the swarm and returns the finished report |
-| `POST /scan/stream` | Same swarm, streamed as SSE: `scan_started`, `phase`, `agent`, `finding`, `verdict`, `scan_complete`, `error` |
+| `POST /scan` | Blocking. Defaults to Tier 2. Optional `mode`: `tier2_active` (default) or `tier1_passive`. Allowlist + auth. |
+| `POST /scan/stream` | Same as `/scan`, streamed as SSE: `scan_started`, `phase`, `agent`, `finding`, `verdict`, `scan_complete`, `error` |
+| `POST /public/tier1/scan`, `/public/tier1/scan/stream` | Dedicated Tier 1 endpoints. Always `tier1_passive`. Auth + allowlist when public mode is off; public guardrails when `VULNSWARM_PUBLIC_TIER1` is on. |
+| `GET /tiers` | Tier matrix and whether `public_tier1_enabled` is true |
 | `POST /scan/stop` | Kill switch (one scan or all scans) |
 | `GET /preview` | Allowlist-gated target preview for the dashboard |
 | `GET /targets`, `/audit`, `/me`, `/health` | Lab targets, audit tail and limits, current user, liveness |
@@ -160,9 +176,9 @@ pip install -r requirements.txt
 uvicorn main:app --port 8000
 ```
 
-Open `dashboard/index.html`, sign in as `erwin@local` / `demo` (or `andrew@local` / `demo`), set the target, and press **SCAN**.
+Open `dashboard/index.html`, sign in as `erwin@local` / `demo` (or `andrew@local` / `demo`), set the target, and press **SCAN**. The signed-in lab flow still defaults to Tier 2. Choose Tier 1 for a passive posture check of an allowlisted host. Public Tier 1 stays off until `VULNSWARM_PUBLIC_TIER1=1`.
 
-Tests (1163 tests in `backend/tests/`):
+Tests (1198 tests in `backend/tests/`):
 
 ```bash
 cd backend && python -m pytest tests/ -q

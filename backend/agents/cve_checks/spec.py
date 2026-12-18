@@ -31,6 +31,10 @@ class CveCheck:
     sends: str
     does_not_send: str
     run: Callable[[dict, object], list]
+    # Default False: a new check is treated as active until it is audited and
+    # marked passive. Passive means zero extra requests — headers/body from the
+    # already-fetched root observation only.
+    passive: bool = False
 
     def __post_init__(self):
         if self.agent not in AGENTS:

@@ -149,4 +149,5 @@ CHECK = CveCheck(
         "exploit payload."
     ),
     run=run,
+    passive=True,
 )

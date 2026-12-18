@@ -16,6 +16,27 @@ def _isolate_guardrails(monkeypatch, tmp_path):
     monkeypatch.setenv("VULNSWARM_REQUEST_INTERVAL_MS", "0")
     monkeypatch.setenv("VULNSWARM_GLOBAL_REQUEST_INTERVAL_MS", "0")
     import control
+    import dns_posture
+    import passive_http
+    import tier1_guard
+    from agents import passive_posture
+
     control.testing_reset()
+    tier1_guard.testing_reset()
+    passive_http.testing_reset()
+    passive_posture.testing_reset()
+
+    def _no_live_resolve(hostname):
+        host = (hostname or "").lower()
+        if host in {"localhost", "127.0.0.1"}:
+            return ["127.0.0.1"]
+        raise AssertionError(f"live DNS resolve is not allowed in tests: {hostname}")
+
+    dns_posture.set_query(lambda *_a, **_k: [])
+    dns_posture.set_resolve_host(_no_live_resolve)
     yield
     control.testing_reset()
+    tier1_guard.testing_reset()
+    passive_http.testing_reset()
+    passive_posture.testing_reset()
+    dns_posture.testing_reset()

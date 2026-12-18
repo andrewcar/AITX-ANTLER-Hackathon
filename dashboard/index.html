@@ -89,6 +89,20 @@
   .section-head h2 { font-size:13px; margin:0; letter-spacing:.18em; text-transform:uppercase; color:var(--muted); }
   .scope-note { font-size:13px; color:var(--muted); margin:-8px 0 14px; }
   .scope-note b { color:var(--ok); font-weight:700; }
+  .tier-matrix { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:0 0 16px; }
+  .tier-card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .tier-card.active { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+  .tier-card.locked { opacity:.72; }
+  .tier-card h3 { margin:0 0 6px; font-size:14px; letter-spacing:.04em; }
+  .tier-card p { margin:0; color:var(--muted); font-size:13px; }
+  .tier-card .pill { margin-bottom:8px; }
+  .tier-controls { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin:0 0 14px; }
+  .tier-controls label { display:flex; gap:8px; align-items:center; color:var(--muted); font-size:14px; }
+  .consent-box { display:flex; gap:10px; align-items:flex-start; margin:0 0 14px; padding:10px 12px;
+                 border-radius:10px; background:#0b1a14; border:1px solid #1d4a34; color:#bfeccf; font-size:14px; }
+  .posture-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:10px; margin:12px 0 16px; }
+  .posture-grid .stat { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  @media (max-width:900px) { .tier-matrix { grid-template-columns:1fr; } }
 
   .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:12px; }
   .card { background:var(--panel); border:1px solid var(--line); border-radius:var(--r); padding:14px 16px; transition:border-color .2s, box-shadow .2s; }
@@ -566,16 +580,43 @@
     <div class="row"><input id="password" type="password" value="demo" placeholder="password" autocomplete="current-password"/></div>
     <button id="loginBtn" type="button">Sign in</button>
     <div id="loginMsg" class="err"></div>
+    <div id="publicTier1Box" class="hidden" style="margin-top:18px">
+      <div class="consent-note"><span>✓</span><span><b>Tier 1 public posture.</b> A free passive check: one GET, TLS, headers, cookies, mixed content, and public DNS. It detects and reports unconfirmed observations. It does not crawl, log in, or probe extra paths.</span></div>
+      <label class="consent-box"><input id="publicConsent" type="checkbox" /> <span>I confirm I am authorized to request a passive posture check of the target I enter, and I consent to this Tier 1 check.</span></label>
+      <button id="publicContinue" class="ghost" type="button" style="width:100%">Continue with Tier 1</button>
+    </div>
   </section>
 
   <section id="appView" class="hidden">
     <div id="stageRoot" class="stage">
       <div>
+        <div id="tierMatrix" class="tier-matrix" aria-label="Scan tiers">
+          <div class="tier-card" data-tier="tier1_passive">
+            <div class="pill">Tier 1 · Free</div>
+            <h3>Tier 1 — Free Passive Posture Check</h3>
+            <p>Single GET, TLS, headers, cookies, mixed content, DNS SPF/DMARC/CAA, passive CVE banners. Zero active probes. Detects posture; findings are unconfirmed.</p>
+          </div>
+          <div class="tier-card active" data-tier="tier2_active">
+            <div class="pill">Tier 2 · Gated</div>
+            <h3>Tier 2 — Active Non-Destructive Swarm</h3>
+            <p>Gated: requires account sign-in and formal permission / server allowlist. Detects; never exploits.</p>
+          </div>
+          <div class="tier-card locked" data-tier="tier3_authorized">
+            <div class="pill">Tier 3 · Locked</div>
+            <h3>Tier 3 — Full Authorized Assessment</h3>
+            <p>Paid / formal authorization. Locked, not exposed.</p>
+          </div>
+        </div>
+        <div class="tier-controls">
+          <label><input type="radio" name="scanMode" value="tier1_passive" /> Tier 1 passive</label>
+          <label><input type="radio" name="scanMode" value="tier2_active" id="tier2Radio" checked /> Tier 2 active swarm</label>
+        </div>
+        <label id="consentRow" class="consent-box hidden"><input id="scanConsent" type="checkbox" /> <span>I consent to this Tier 1 passive posture check and confirm I am authorized to request it.</span></label>
         <form id="scanForm" class="command">
           <input id="targetUrl" aria-label="Target URL" placeholder="Target URL — http://127.0.0.1/lab" autocomplete="off" />
           <button type="submit">SCAN</button>
         </form>
-        <div class="scope-note"><b>Allowlisted targets only.</b> Off-list hosts are refused by the server before any request is sent.</div>
+        <div class="scope-note" id="scopeNote"><b>Allowlisted targets only.</b> Off-list hosts are refused by the server before any request is sent.</div>
         <div class="section-head">
           <h2>Lab targets</h2>
           <button id="scanAll" class="ghost" type="button">Scan all</button>
@@ -601,7 +642,9 @@
 const DEFAULT_API = /^https?:$/.test(location.protocol) && location.hostname
   ? location.protocol + "//" + location.hostname + ":8000"
   : "http://127.0.0.1:8000";
-const PHASES = ["AUTH", "MAP", "PLAN", "SWARM", "VERIFY", "REPORT"];
+const TIER2_PHASES = ["AUTH", "MAP", "PLAN", "SWARM", "VERIFY", "REPORT"];
+const TIER1_PHASES = ["FETCH", "POSTURE", "REPORT"];
+let PHASES = TIER2_PHASES.slice();
 const PHASE_COPY = {
   AUTH: ["Authenticating", "Logging in when this lab target has a known recipe"],
   MAP: ["Mapping the surface", "Pages, forms, and parameters"],
@@ -609,7 +652,11 @@ const PHASE_COPY = {
   SWARM: ["Swarm is probing", "Specialists working in parallel, non-destructive markers only"],
   VERIFY: ["Verifying findings", "Checking each one against a fresh observation"],
   REPORT: ["Writing the report", "Deduping, ranking, summarizing"],
+  FETCH: ["Fetching the target", "One GET, TLS handshake, and public DNS — no crawl"],
+  POSTURE: ["Reading posture", "Headers, cookies, mixed content, TLS, DNS, passive banners"],
 };
+let tierConfig = { public_tier1_enabled: false, tiers: [] };
+let publicMode = false;
 // Agent colors are kept clear of the severity palette so a drone's identity never reads as a severity.
 const AGENT_COLOR = {
   config_headers: "#20c997",
@@ -662,13 +709,67 @@ async function login() {
   } catch { $("loginMsg").textContent = "Cannot reach backend at " + store.api; }
 }
 
+function selectedMode() {
+  const picked = document.querySelector("input[name=scanMode]:checked");
+  return (picked && picked.value) || "tier1_passive";
+}
+
+function paintTierCards() {
+  const mode = selectedMode();
+  document.querySelectorAll("#tierMatrix .tier-card").forEach(card => {
+    card.classList.toggle("active", card.dataset.tier === mode);
+  });
+  const consentRow = $("consentRow");
+  if (consentRow) consentRow.classList.toggle("hidden", !(publicMode && mode === "tier1_passive"));
+  const note = $("scopeNote");
+  if (note) {
+    if (publicMode && mode === "tier1_passive") {
+      note.innerHTML = "<b>Public Tier 1.</b> The server checks consent, blocks private/metadata addresses, and rate-limits before any request.";
+    } else {
+      note.innerHTML = "<b>Allowlisted targets only.</b> Off-list hosts are refused by the server before any request is sent.";
+    }
+  }
+  const tier2 = $("tier2Radio");
+  if (tier2) tier2.disabled = !!publicMode;
+}
+
+async function loadTiers() {
+  try {
+    const res = await fetch(store.api + "/tiers");
+    if (res.ok) tierConfig = await res.json();
+  } catch {}
+  const box = $("publicTier1Box");
+  if (box) box.classList.toggle("hidden", !tierConfig.public_tier1_enabled);
+}
+
 function enterApp(email) {
+  publicMode = false;
   $("loginView").classList.add("hidden");
   $("appView").classList.remove("hidden");
   $("logout").classList.remove("hidden");
   $("who").textContent = email || "";
+  paintTierCards();
   loadTargets();
   startAudit();
+}
+
+function enterPublicApp() {
+  if (!$("publicConsent") || !$("publicConsent").checked) {
+    $("loginMsg").textContent = "Consent is required for a public Tier 1 check.";
+    return;
+  }
+  publicMode = true;
+  store.api = $("api").value.trim() || DEFAULT_API;
+  $("loginView").classList.add("hidden");
+  $("appView").classList.remove("hidden");
+  $("logout").classList.remove("hidden");
+  $("who").textContent = "public Tier 1";
+  const tier1 = document.querySelector("input[name=scanMode][value=tier1_passive]");
+  if (tier1) tier1.checked = true;
+  $("scanConsent").checked = true;
+  paintTierCards();
+  $("cards").innerHTML = "";
+  $("scanAll").classList.add("hidden");
 }
 
 async function loadTargets() {
@@ -1380,6 +1481,7 @@ function beginDock(sess) {
 }
 
 function theaterHTML(name, url) {
+  PHASES = (selectedMode() === "tier1_passive" ? TIER1_PHASES : TIER2_PHASES).slice();
   const phases = PHASES.map((p, i) => `
     <li data-phase="${p}"><span class="ph-node">${i + 1}</span><span class="ph-name">${p}</span><span class="ph-state">queued</span></li>`).join("");
   const legend = Object.entries(AGENT_COLOR).map(([n, c]) =>
@@ -1757,6 +1859,8 @@ function phaseDetail(phase, detail) {
     return `${detail.confirmed || 0} confirmed · ${detail.unverified || 0} unverified · ${detail.rejected || 0} rejected`;
   }
   if (phase === "REPORT" && detail.total != null) return `${detail.total} in the report`;
+  if (phase === "FETCH") return `HTTP ${detail.status ?? "?"} · ${detail.server || "no server banner"}`;
+  if (phase === "POSTURE") return `${detail.findings || 0} posture observations`;
   return "";
 }
 
@@ -1994,10 +2098,23 @@ async function scan(url, name) {
   if (stopBtn) stopBtn.addEventListener("click", requestStop);
   startClock();
   try {
-    const res = await fetch(store.api + "/scan/stream", {
+    const mode = selectedMode();
+    const publicScan = publicMode && mode === "tier1_passive";
+    if (publicScan && (!$("scanConsent") || !$("scanConsent").checked)) {
+      setLive("STOPPED", "bad");
+      setHero("BLOCKED", "Consent required", "Tick the consent box before a public Tier 1 check.", "bad");
+      return;
+    }
+    const headers = { "Content-Type":"application/json" };
+    if (store.token && !publicScan) headers.Authorization = "Bearer " + store.token;
+    const path = publicScan ? "/public/tier1/scan/stream" : "/scan/stream";
+    const payload = publicScan
+      ? { url, consent: true, mode: "tier1_passive" }
+      : { url, mode };
+    const res = await fetch(store.api + path, {
       method: "POST",
-      headers: { "Content-Type":"application/json", Authorization: "Bearer " + store.token },
-      body: JSON.stringify({ url }),
+      headers,
+      body: JSON.stringify(payload),
       signal: ctrl.signal,
     });
     if (sess.closed || gen !== scanGen) return;
@@ -2092,6 +2209,7 @@ function renderResult(name, d, target) {
       <div class="stat muted">auth: ${d.auth?.authenticated ? "yes" : "no"}</div>
       <div class="stat muted">triage: ${d.ai_available ? "AI · " + esc(d.model) : "rule-based (AI off)"}</div>
     </div>
+    ${postureHTML(d)}
     <table>
       <thead><tr><th>verdict</th><th>sev</th><th>layer</th><th>finding</th></tr></thead>
       <tbody>${rows || '<tr><td colspan="4" class="muted">No findings.</td></tr>'}</tbody>
@@ -2100,6 +2218,28 @@ function renderResult(name, d, target) {
       → scanner <strong>${esc(m.scanner?.name)}</strong>
       → target <strong>${esc(m.target?.name)}</strong> [${esc(m.target?.server_banner)}]</div>`;
   (target || $("result")).innerHTML = html;
+}
+
+function postureHTML(d) {
+  const p = d && d.posture;
+  if (!p) return "";
+  const tls = p.tls || {};
+  const headers = p.headers || {};
+  const dns = p.dns || {};
+  const spf = dns.spf || {};
+  const dmarc = dns.dmarc || {};
+  const caa = dns.caa || {};
+  const mixed = p.mixed_content || [];
+  return `
+    <div class="section-head"><h2>Tier 1 posture summary</h2></div>
+    <div class="posture-grid">
+      <div class="stat"><b>${esc(tls.version || "n/a")}</b> TLS · ${esc(tls.cipher || "no cipher")}</div>
+      <div class="stat"><b>${esc(headers.score || "0/6")}</b> security headers present</div>
+      <div class="stat"><b>${esc(spf.policy || "unknown")}</b> SPF</div>
+      <div class="stat"><b>${esc(dmarc.policy || "unknown")}</b> DMARC</div>
+      <div class="stat"><b>${caa.present ? "present" : "missing"}</b> CAA</div>
+      <div class="stat"><b>${mixed.length}</b> mixed-content references</div>
+    </div>`;
 }
 
 // ---------- projector mode ----------
@@ -2156,12 +2296,15 @@ document.addEventListener("keydown", (e) => {
 
 function doLogout(){
   store.token = null;
+  publicMode = false;
   stopAudit();
   if (activeScan) activeScan.abort();
   $("appView").classList.add("hidden");
   $("logout").classList.add("hidden");
   $("loginView").classList.remove("hidden");
   $("who").textContent = "";
+  $("scanAll").classList.remove("hidden");
+  loadTiers();
 }
 
 function onScanForm(e) {
@@ -2180,8 +2323,11 @@ $("scanAll").addEventListener("click", scanAll);
 $("scanForm").addEventListener("submit", onScanForm);
 $("projectorBtn").addEventListener("click", () => setProjector(!projector));
 $("password").addEventListener("keydown", (e) => { if (e.key === "Enter") login(); });
+if ($("publicContinue")) $("publicContinue").addEventListener("click", enterPublicApp);
+document.querySelectorAll("input[name=scanMode]").forEach(el => el.addEventListener("change", paintTierCards));
 $("api").value = store.api;
 if (/[?&]projector=1\b/.test(location.search)) setProjector(true);
+loadTiers();
 if (store.token) enterApp("");
 </script>
 </body>

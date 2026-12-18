@@ -48,14 +48,15 @@ def run(section: dict, ctx) -> list[dict]:
     for raw in recon_data.get("set_cookie", []):
         low = raw.lower()
         name = _cookie_name(raw)
-        for flag in ("httponly", "secure"):
+        for flag in ("httponly", "secure", "samesite"):
             if flag not in low:
+                label = "SameSite" if flag == "samesite" else flag.capitalize()
                 findings.append({
                     "layer": "cookie",
                     "severity": "medium" if flag == "httponly" else "low",
-                    "title": f"Cookie '{name}' missing {flag.capitalize()} flag",
+                    "title": f"Cookie '{name}' missing {label} flag",
                     "evidence": f"Set-Cookie: {raw}",
-                    "fix": f"Add the {flag.capitalize()} attribute to the '{name}' cookie.",
+                    "fix": f"Add the {label} attribute to the '{name}' cookie.",
                     "source": "deterministic",
                     "check": {"type": "cookie_flag", "cookie": name, "flag": flag},
                 })

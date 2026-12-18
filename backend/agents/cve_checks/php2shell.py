@@ -96,4 +96,5 @@ CHECK = CveCheck(
     sends="No extra request. Uses the root response the scan already fetched.",
     does_not_send="No phpinfo request, no multipart body, no upload fields, no exploit payload.",
     run=run,
+    passive=True,
 )

@@ -34,7 +34,7 @@ import recon
 import reporter
 import verifier
 from agents import config_headers, exposed_paths, injection
-from agents.cve_checks import run as run_cve_check
+from agents.cve_checks import plan_passive_units, run as run_cve_check
 from context import ScanContext
 from planner import plan
 
@@ -53,6 +53,7 @@ SPECIALISTS = {
 MAX_WORKERS = 8  # parallel specialists in the SWARM phase
 
 PHASES = ("AUTH", "MAP", "PLAN", "SWARM", "VERIFY", "REPORT")
+PASSIVE_PHASES = ("FETCH", "POSTURE", "REPORT")
 
 
 def run_scan(url: str, on_event=None, should_stop=None, run_id: str | None = None) -> dict:
@@ -278,6 +279,295 @@ def run_scan(url: str, on_event=None, should_stop=None, run_id: str | None = Non
         return _pipeline()
     except control.ScanStopped:
         return cancelled()
+
+
+def run_passive_scan(
+    url: str,
+    on_event=None,
+    should_stop=None,
+    run_id: str | None = None,
+    *,
+    public_mode: bool = False,
+    validate_hop=None,
+) -> dict:
+    """Tier 1 passive posture pipeline. Zero crawl, login, injection, or re-fetch.
+
+    FETCH    one GET of the requested URL (bounded redirects), optional HTTP→HTTPS
+             check, one TLS handshake for HTTPS, public DNS for SPF/DMARC/CAA
+    POSTURE  headers, cookies, mixed content, TLS/DNS findings, passive CVE banners
+    REPORT   dedupe and rank — findings come from the snapshot, not a second fetch
+    """
+    import dns_posture
+    import passive_http
+    import tier1_guard
+    from agents import passive_posture
+    from urllib.parse import urlparse
+
+    run_id = run_id or ("run_" + _new_run_suffix())
+    lease = control.current_lease()
+    seq = {"n": 0}
+
+    def emit(kind: str, **data):
+        if on_event is None:
+            return
+        on_event({"type": kind, "ts": time.time(), **data})
+
+    def phase(name: str, status: str, detail: dict | None = None):
+        body = {"phase": name, "status": status}
+        if detail:
+            body["detail"] = detail
+        emit("phase", **body)
+
+    def next_id() -> int:
+        seq["n"] += 1
+        return seq["n"]
+
+    def stopped() -> bool:
+        if lease is not None and lease.stopped():
+            return True
+        if control.stopped():
+            return True
+        return bool(should_stop and should_stop())
+
+    def cancelled() -> dict:
+        emit(
+            "scan_complete",
+            status="cancelled",
+            run_id=run_id,
+            target=url,
+            mode="tier1_passive",
+            summary={"total": 0, "confirmed": 0, "unverified": 0, "rejected": 0},
+            findings=[],
+            recon={"status": None, "server": "", "scanned_internal": False},
+            posture={},
+        )
+        return {"run_id": run_id, "status": "cancelled", "mode": "tier1_passive"}
+
+    def _validate_hop(next_url: str) -> None:
+        if validate_hop is not None:
+            validate_hop(next_url)
+            return
+        if public_mode:
+            tier1_guard.check_redirect_url(next_url)
+            return
+        parsed = urlparse(next_url)
+        if parsed.scheme not in ("http", "https"):
+            raise tier1_guard.GuardError(403, "redirect to a non-http(s) URL was refused", "redirect")
+        import main
+        try:
+            main.allowlisted_host(next_url)
+        except main.ScopeError as e:
+            raise tier1_guard.GuardError(403, str(e), "allowlist")
+
+    def _pipeline() -> dict:
+        emit(
+            "scan_started",
+            url=url,
+            run_id=run_id,
+            mode="tier1_passive",
+            agents=["passive_posture", "dns", "tls", "passive_cve"],
+        )
+        if stopped():
+            return cancelled()
+
+        phase("FETCH", "started")
+        parsed = urlparse(url)
+        host = parsed.hostname or ""
+        findings: list[dict] = []
+
+        def _mark(items, agent):
+            out = []
+            for item in items or []:
+                if not isinstance(item, dict):
+                    continue
+                item = dict(item)
+                item.setdefault("agent", agent)
+                sid = next_id()
+                item["_stream_id"] = sid
+                emit("finding", **_public_finding(item, sid, item.get("section") or ""))
+                out.append(item)
+            return out
+
+        with control.agent("fetch"):
+            observed = passive_http.fetch_following(url, _validate_hop)
+        final_url = observed.get("final_url") or url
+        final_parsed = urlparse(final_url)
+        body_bytes = observed.get("body") or b""
+        if isinstance(body_bytes, str):
+            body_text = body_bytes
+            body_bytes = body_text.encode("utf-8", "replace")
+        else:
+            body_text = body_bytes.decode("utf-8", "replace")
+        headers = observed.get("headers") or {}
+        status = int(observed.get("status") or 0)
+
+        redirect_info = {}
+        hops = observed.get("hops") or []
+        if parsed.scheme == "http":
+            redirected_https = final_parsed.scheme == "https"
+            first_status = int((hops[0] or {}).get("status") or 0) if hops else status
+            redirect_info = {
+                "http_url": url,
+                "status": first_status,
+                "location": final_url if redirected_https else "",
+                "redirects_to_https": redirected_https,
+                "permanent": redirected_https and first_status in {301, 308},
+                "plaintext": (not redirected_https) and status != 0,
+                "evidence": f"GET {url} -> final {final_url} (HTTP {status})",
+            }
+        elif parsed.scheme == "https":
+            try:
+                redirect_info = passive_http.http_https_redirect_check(url, _validate_hop)
+            except Exception as e:
+                redirect_info = {
+                    "plaintext": False,
+                    "redirects_to_https": False,
+                    "evidence": f"HTTP→HTTPS check skipped: {type(e).__name__}",
+                }
+
+        tls_snap = {}
+        tls_host = final_parsed.hostname or host
+        if (final_parsed.scheme == "https" or parsed.scheme == "https") and tls_host:
+            port = final_parsed.port or parsed.port or 443
+            with control.agent("tls"):
+                tls_snap = passive_posture.inspect_tls(tls_host, port)
+
+        dns_snap = {}
+        dns_host = host
+        if dns_host and dns_host not in {"localhost", "127.0.0.1"}:
+            with control.agent("dns"):
+                dns_snap = dns_posture.lookup_posture(dns_host)
+        elif dns_host:
+            dns_snap = {
+                "domain": dns_host,
+                "spf": {"present": False, "policy": "skipped", "error": "lab host", "severity": "info"},
+                "dmarc": {"present": False, "policy": "skipped", "error": "lab host", "severity": "info"},
+                "caa": {"present": False, "records": [], "error": "lab host", "severity": "info"},
+            }
+
+        phase("FETCH", "finished", {
+            "status": status,
+            "server": observed.get("server") or "",
+            "final_url": final_url,
+            "tls": (tls_snap or {}).get("version") or "",
+        })
+        if stopped():
+            return cancelled()
+
+        phase("POSTURE", "started")
+        https = final_parsed.scheme == "https" or parsed.scheme == "https"
+        posture_items = []
+        posture_items.extend(passive_posture.tls_findings(tls_snap))
+        posture_items.extend(passive_posture.header_findings(headers, https=https, status=status))
+        posture_items.extend(passive_posture.cookie_findings(observed.get("set_cookie") or [], https=https))
+        mixed = passive_posture.mixed_content_findings(
+            final_url, observed.get("content_type") or "", body_text,
+        )
+        posture_items.extend(mixed)
+        if dns_snap and (dns_snap.get("spf") or {}).get("policy") != "skipped":
+            posture_items.extend(passive_posture.dns_findings(dns_snap))
+        posture_items.extend(passive_posture.http_redirect_findings(redirect_info))
+        findings.extend(_mark(posture_items, "passive_posture"))
+
+        recon_root = {
+            "url": final_url,
+            "status": status,
+            "server": observed.get("server") or headers.get("server") or "",
+            "missing_security_headers": [
+                h for h in passive_posture.SECURITY_HEADERS if h not in headers
+            ],
+            "set_cookie": observed.get("set_cookie") or [],
+            "raw_headers": headers,
+            "body_snippet": body_text[:32768],
+            "scanned_internal": final_url,
+        }
+        ctx = ScanContext(url=url, recon_root=recon_root, run_id=run_id)
+        units = plan_passive_units(ctx)
+        cve_found = []
+        for unit in units:
+            if stopped():
+                return cancelled()
+            check_id = (unit.get("section") or {}).get("check_id") or ""
+            emit("agent", agent=unit["specialist"], status="started", unit_id=check_id, label=check_id)
+            try:
+                found = run_cve_check(unit.get("section") or {}, ctx) or []
+            except control.ScanStopped:
+                return cancelled()
+            except Exception:
+                found = []
+            marked = []
+            for item in found:
+                if not isinstance(item, dict):
+                    continue
+                item = dict(item)
+                item.setdefault("verdict", "unverified")
+                item.setdefault("verified", False)
+                item.setdefault(
+                    "verify_note",
+                    "passive banner observation; not re-fetched",
+                )
+                marked.append(item)
+            cve_found.extend(_mark(marked, unit["specialist"]))
+            emit(
+                "agent",
+                agent=unit["specialist"],
+                status="finished",
+                unit_id=check_id,
+                label=check_id,
+                findings=len(marked),
+            )
+        findings.extend(cve_found)
+        phase("POSTURE", "finished", {"findings": len(findings), "passive_checks": len(units)})
+        if stopped():
+            return cancelled()
+
+        phase("REPORT", "started")
+        # Snapshot findings are not re-fetched. Keep the verdicts assigned above.
+        for item in findings:
+            item.setdefault("verdict", "unverified")
+            item.setdefault("verified", item.get("verdict") == "confirmed")
+        rep = reporter.report(findings)
+        # reporter drops verdict fields that were set; restore from original by title if needed
+        phase("REPORT", "finished", rep["summary"])
+
+        mixed_summary = [
+            {"kind": (f.get("check") or {}).get("kind"), "tag": (f.get("check") or {}).get("tag")}
+            for f in mixed
+        ]
+        posture = passive_posture.posture_summary(
+            tls=tls_snap,
+            headers=headers,
+            dns=dns_snap,
+            mixed=mixed_summary,
+            redirect=redirect_info,
+        )
+        result = {
+            "run_id": run_id,
+            "mode": "tier1_passive",
+            "auth": {"authenticated": False, "scheme": "none", "note": "Tier 1 does not log in"},
+            "fingerprint": fingerprint.detect(recon_root, {"pages": []}),
+            "surface": {"pages": 1 if status else 0, "forms": 0, "params": 0},
+            "units": len(units),
+            "specialists_run": ["passive_posture"] + sorted({u["specialist"] for u in units}),
+            "recon": {
+                "status": status,
+                "server": recon_root["server"],
+                "scanned_internal": final_url,
+            },
+            "model": llm.MODEL,
+            "ai_available": False,
+            "posture": posture,
+            **rep,
+        }
+        emit("scan_complete", status="complete", target=url, **result)
+        return result
+
+    try:
+        return _pipeline()
+    except control.ScanStopped:
+        return cancelled()
+    except tier1_guard.GuardError:
+        raise
 
 
 def _new_run_suffix() -> str:

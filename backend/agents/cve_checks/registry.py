@@ -137,6 +137,10 @@ if len(_ids) != len(set(_ids)):
 
 BY_ID = {check.id: check for check in CHECKS}
 
+# Only checks audited as zero-extra-request. Default on CveCheck is passive=False,
+# so a newly added check stays out of Tier 1 until it is explicitly marked.
+PASSIVE_CHECKS: tuple[CveCheck, ...] = tuple(check for check in CHECKS if check.passive)
+
 
 def plan_units(ctx) -> list[dict]:
     url = getattr(ctx, "url", "") or ""
@@ -146,6 +150,18 @@ def plan_units(ctx) -> list[dict]:
             "section": {"kind": "cve", "check_id": check.id, "url": url},
         }
         for check in CHECKS
+    ]
+
+
+def plan_passive_units(ctx) -> list[dict]:
+    """Work units for Tier 1: only checks marked passive=True."""
+    url = getattr(ctx, "url", "") or ""
+    return [
+        {
+            "specialist": check.agent,
+            "section": {"kind": "cve", "check_id": check.id, "url": url},
+        }
+        for check in PASSIVE_CHECKS
     ]
 
 
