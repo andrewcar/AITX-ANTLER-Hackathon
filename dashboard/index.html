@@ -550,6 +550,107 @@
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
   }
+
+  /* ---------- public Tier 1 landing ---------- */
+  .public-status { display:inline-flex; align-items:center; gap:8px; font-size:12px; font-weight:800;
+                   letter-spacing:.08em; text-transform:uppercase; color:#0f6b3c; background:#e7f7ee;
+                   border:1px solid #b7e4c7; border-radius:999px; padding:5px 12px; }
+  .public-hero { background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:22px 24px 18px; margin:0 0 16px; }
+  .public-hero .kicker { font-size:12px; font-weight:800; letter-spacing:.16em; text-transform:uppercase; color:var(--accent); margin:0 0 8px; }
+  .public-hero h2 { margin:0 0 8px; font-size:28px; letter-spacing:-.02em; line-height:1.15; }
+  .public-hero .lead { margin:0 0 16px; color:var(--muted); font-size:16px; }
+  .public-split { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .public-split article { background:var(--bg2); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .public-split h3 { margin:0 0 6px; font-size:13px; letter-spacing:.08em; text-transform:uppercase; }
+  .public-split p { margin:0; color:var(--muted); font-size:14px; }
+  .check-card { background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:16px; margin:0 0 14px; }
+  .check-card .command { margin:0 0 12px; }
+  .consent-hint { margin:8px 0 10px; color:var(--sev-high); font-size:14px; font-weight:700; }
+  .tier-roadmap { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:0 0 16px; }
+  .tier-roadmap article { background:transparent; border:1px dashed var(--line2); border-radius:12px; padding:10px 12px; }
+  .tier-roadmap h3 { margin:0 0 4px; font-size:13px; }
+  .tier-roadmap p { margin:0; color:var(--muted); font-size:13px; }
+  .scorecard { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin:12px 0 16px; }
+  .score-card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 14px; }
+  .score-card h3 { margin:0 0 6px; font-size:12px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); }
+  .score-card b { display:block; font-size:18px; margin-bottom:4px; }
+  .score-card p { margin:0; color:var(--muted); font-size:13px; }
+  .score-card.pass { border-color:#1f8a4c; }
+  .score-card.warn { border-color:#c98412; }
+  .score-card.fail { border-color:#c4333f; }
+  .exec-summary { display:flex; gap:16px; align-items:stretch; flex-wrap:wrap; background:var(--bg2); border:1px solid var(--line);
+                  border-radius:14px; padding:16px; margin:12px 0; }
+  .grade-pill { min-width:92px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+                border-radius:14px; padding:10px 14px; font-weight:900; }
+  .grade-pill b { font-size:42px; line-height:1; }
+  .grade-pill span { font-size:12px; letter-spacing:.08em; text-transform:uppercase; margin-top:4px; }
+  .grade-A { background:#e7f7ee; color:#0f6b3c; }
+  .grade-B { background:#e8f3ff; color:#1d4f91; }
+  .grade-C { background:#fff6db; color:#8a5a00; }
+  .grade-D { background:#ffe8d6; color:#9a3f00; }
+  .grade-F { background:#fde8ea; color:#9b1c2c; }
+  .scope-badge { display:inline-block; font-size:12px; font-weight:800; letter-spacing:.06em; text-transform:uppercase;
+                 border:1px solid var(--line2); border-radius:999px; padding:4px 10px; color:var(--muted); }
+  .sev-counts { display:flex; gap:10px; flex-wrap:wrap; margin-top:8px; }
+  .sev-counts span { font-size:13px; font-weight:800; }
+  .finding-group { margin:16px 0 8px; }
+  .finding-group h3 { margin:0 0 8px; font-size:14px; letter-spacing:.08em; text-transform:uppercase; }
+  .report-card { background:var(--panel2); border:1px solid var(--line); border-left:5px solid var(--line2);
+                 border-radius:12px; padding:12px 14px; margin:0 0 8px; }
+  .report-card.sev-high, .report-card.sev-critical { border-left-color:var(--sev-high); }
+  .report-card.sev-medium { border-left-color:var(--sev-med); }
+  .report-card.sev-low { border-left-color:var(--sev-low); }
+  .report-card.sev-info { border-left-color:var(--sev-info); }
+  .report-card h4 { margin:8px 0 6px; font-size:17px; }
+  .report-card .obs, .report-card .fixline { margin:4px 0 0; color:var(--muted); font-size:14px; }
+  .trust-badge { display:inline-block; font-size:11px; font-weight:900; letter-spacing:.06em; text-transform:uppercase;
+                 border-radius:999px; padding:3px 8px; }
+  .trust-confirmed { background:#e7f7ee; color:#0f6b3c; }
+  .trust-advisory { background:#fff4d6; color:#8a5a00; }
+  .advisory-note { margin:8px 0 0; font-size:13px; color:var(--muted); }
+  .all-clear { background:#e7f7ee; border:1px solid #b7e4c7; color:#0f6b3c; border-radius:12px; padding:16px; font-weight:700; }
+  .public-progress { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:16px; }
+  @media (max-width:900px) {
+    .public-split, .tier-roadmap, .scorecard { grid-template-columns:1fr; }
+  }
+
+  body.public-landing {
+    color-scheme:light;
+    --bg:#f4f7fb; --bg2:#eef3f9; --panel:#ffffff; --panel2:#f8fafc; --line:#d7e0ea; --line2:#c3d0de;
+    --fg:#122033; --muted:#4d5d70; --dim:#6b7c8f;
+    --accent:#1f6feb; --accent2:#0b5cad; --ok:#0f6b3c;
+    background:#f4f7fb; color:var(--fg);
+  }
+  body.public-landing header.topbar { background:rgba(255,255,255,.92); border-bottom-color:var(--line); }
+  body.public-landing .brand h1 { letter-spacing:.12em; }
+  body.public-landing .brand .tag { color:var(--muted); }
+  body.public-landing input { background:#fff; color:var(--fg); }
+  body.public-landing button.ghost { background:#fff; color:var(--fg); }
+  body.public-landing main { max-width:920px; }
+  body.public-landing .stage { grid-template-columns:1fr; }
+  body.public-landing #activity, body.public-landing #tierMatrix, body.public-landing #tierControls,
+  body.public-landing #labSection, body.public-landing #loginView { display:none !important; }
+  body.public-landing .consent-box { background:#eef8f1; border-color:#b7e4c7; color:#1d4a34; }
+  body.public-landing .scope-note { margin:10px 0 0; }
+  body.public-landing .hero { background:#fff; }
+  body.public-landing .report { background:#fff; }
+  body.public-landing .public-progress .feed { max-height:220px; }
+  body.public-landing .phase-rail { grid-template-columns:repeat(3,1fr); }
+  body.public-landing .phase-rail::before, body.public-landing .phase-rail::after { left:calc(100%/6); right:calc(100%/6); }
+  body.public-landing .command { min-width:0; }
+  body.public-landing .command input { min-width:0; }
+  body.public-landing .check-card, body.public-landing .stage, body.public-landing main { min-width:0; }
+  body.public-landing .sev-tile.t-high { background:#fde8ea; }
+  body.public-landing .sev-tile.t-medium { background:#fff1dc; }
+  body.public-landing .sev-tile.t-low { background:#fff8d6; }
+  body.public-landing .sev-tile.t-info { background:#e7f1fb; }
+  body.public-landing .scoreboard, body.public-landing .feed-wrap { background:#fff; }
+  @media (max-width:700px) {
+    body.public-landing .command { flex-direction:column; }
+    body.public-landing .command button { width:100%; }
+    body.public-landing header.topbar { align-items:flex-start; }
+    body.public-landing .ph-name { font-size:13px; letter-spacing:.08em; }
+  }
 </style>
 </head>
 <body>
@@ -566,6 +667,7 @@
     <input id="api" aria-label="Backend URL" />
     <span id="limits" class="limits hidden"></span>
     <span id="who" class="muted"></span>
+    <span id="publicStatus" class="public-status hidden">Free Tier 1 · Passive Only</span>
     <button id="projectorBtn" class="ghost proj-btn" type="button" aria-pressed="false" title="Projector mode (P)">Projector <kbd>P</kbd></button>
     <button id="stopAll" class="danger hidden" type="button">STOP ALL</button>
     <button id="logout" class="ghost hidden" type="button">Log out</button>
@@ -592,6 +694,21 @@
   <section id="appView" class="hidden">
     <div id="stageRoot" class="stage">
       <div>
+        <div id="publicHero" class="public-hero hidden">
+          <div class="kicker">Free Tier 1 · Passive security check</div>
+          <h2>Check a site’s public security posture</h2>
+          <p class="lead">A clean, consent-first check that reads what a normal browser visit already reveals. It detects posture and never exploits.</p>
+          <div class="public-split">
+            <article>
+              <h3>What it checks</h3>
+              <p>Single normal HTTP GET — TLS/HTTPS and redirect, HTTP security headers, cookie flags, mixed content, public DNS (SPF/DMARC/CAA), and passive version advisories.</p>
+            </article>
+            <article>
+              <h3>What it never does</h3>
+              <p>Zero crawling, zero login attempts, zero active probing or exploitation. Consent-first and non-destructive.</p>
+            </article>
+          </div>
+        </div>
         <div id="tierMatrix" class="tier-matrix" aria-label="Scan tiers">
           <div class="tier-card" data-tier="tier1_passive">
             <div class="pill">Tier 1 · Free</div>
@@ -609,16 +726,29 @@
             <p>Paid / formal authorization. Locked, not exposed.</p>
           </div>
         </div>
-        <div class="tier-controls">
+        <div id="tierControls" class="tier-controls">
           <label><input type="radio" name="scanMode" value="tier1_passive" /> Tier 1 passive</label>
           <label><input type="radio" name="scanMode" value="tier2_active" id="tier2Radio" checked /> Tier 2 active swarm</label>
         </div>
-        <label id="consentRow" class="consent-box hidden"><input id="scanConsent" type="checkbox" /> <span>I consent to this Tier 1 passive posture check and confirm I am authorized to request it.</span></label>
-        <form id="scanForm" class="command">
-          <input id="targetUrl" aria-label="Target URL" placeholder="Target URL — http://127.0.0.1/lab" autocomplete="off" />
-          <button type="submit">SCAN</button>
-        </form>
-        <div class="scope-note" id="scopeNote"><b>Allowlisted targets only.</b> Off-list hosts are refused by the server before any request is sent.</div>
+        <div id="checkCard" class="check-card">
+          <form id="scanForm" class="command">
+            <input id="targetUrl" aria-label="Target URL" placeholder="Target URL — http://127.0.0.1/lab" autocomplete="off" />
+            <button id="scanBtn" type="submit">SCAN</button>
+          </form>
+          <label id="consentRow" class="consent-box hidden"><input id="scanConsent" type="checkbox" /> <span>I consent to this Tier 1 passive posture check and confirm I am authorized to request it.</span></label>
+          <div id="consentHint" class="consent-hint hidden" role="alert">Please confirm consent before starting this passive check.</div>
+          <div class="scope-note" id="scopeNote"><b>Allowlisted targets only.</b> Off-list hosts are refused by the server before any request is sent.</div>
+        </div>
+        <div id="tierRoadmap" class="tier-roadmap hidden" aria-label="Later tiers">
+          <article>
+            <h3>Tier 2 · Account + verified domain</h3>
+            <p>Authenticated, allowlisted, non-destructive checks after formal consent.</p>
+          </article>
+          <article>
+            <h3>Tier 3 · Paid authorized assessment</h3>
+            <p>Full authorized assessment. Not available on this public page.</p>
+          </article>
+        </div>
         <div id="labSection">
           <div class="section-head">
             <h2>Lab targets</h2>
@@ -734,7 +864,7 @@ function paintTierCards() {
   const note = $("scopeNote");
   if (note) {
     if (publicMode && mode === "tier1_passive") {
-      note.innerHTML = "<b>Public Tier 1.</b> The server checks consent, blocks private/metadata addresses, and rate-limits before any request.";
+      note.innerHTML = "<b>Consent required.</b> One normal GET after you confirm authorization. Private and metadata addresses are refused.";
     } else {
       note.innerHTML = "<b>Allowlisted targets only.</b> Off-list hosts are refused by the server before any request is sent.";
     }
@@ -745,6 +875,52 @@ function paintTierCards() {
 
 function publicLandingWithoutDemo() {
   return !!(tierConfig.public_tier1_enabled && tierConfig.demo_login_enabled === false);
+}
+
+function normalizeTargetUrl(raw, publicCheck) {
+  let url = String(raw == null ? "" : raw).trim();
+  if (!url) return "";
+  if (!/^https?:\/\//i.test(url)) url = (publicCheck ? "https://" : "http://") + url;
+  return url;
+}
+
+function applyPublicChrome() {
+  const hide = publicLandingWithoutDemo();
+  document.body.classList.toggle("public-landing", hide);
+  ["api", "projectorBtn", "who"].forEach(id => {
+    const el = $(id);
+    if (el) el.classList.toggle("hidden", hide);
+  });
+  // stopAll, logout, and limits stay hidden until a signed-in lab session shows them.
+  ["stopAll", "logout", "limits"].forEach(id => {
+    const el = $(id);
+    if (el && hide) el.classList.add("hidden");
+  });
+  const status = $("publicStatus");
+  if (status) status.classList.toggle("hidden", !hide);
+  const login = $("loginView");
+  if (login && hide) login.classList.add("hidden");
+  const lab = $("labSection");
+  if (lab) lab.classList.toggle("hidden", hide);
+  const controls = $("tierControls");
+  if (controls) controls.classList.toggle("hidden", hide);
+  const matrix = $("tierMatrix");
+  if (matrix) matrix.classList.toggle("hidden", hide);
+  const activity = $("activity");
+  if (activity) activity.classList.toggle("hidden", hide);
+  const hero = $("publicHero");
+  if (hero) hero.classList.toggle("hidden", !hide);
+  const roadmap = $("tierRoadmap");
+  if (roadmap) roadmap.classList.toggle("hidden", !hide);
+  const input = $("targetUrl");
+  if (input) input.placeholder = hide ? "https://example.com" : "Target URL — http://127.0.0.1/lab";
+  const btn = $("scanBtn");
+  if (btn) btn.textContent = hide ? "Check Posture" : "SCAN";
+  const tag = document.querySelector(".brand .tag");
+  if (tag) tag.textContent = hide
+    ? "passive posture check · detects, never exploits"
+    : "consent-first scanning swarm · detects, never exploits";
+  if (hide) document.title = "Swarmageddon — Passive Posture Check";
 }
 
 function applyDemoLoginVisibility() {
@@ -761,6 +937,7 @@ function applyDemoLoginVisibility() {
       ? "Free public posture check. Consent is required before a scan starts."
       : "Connect to the swarm backend.";
   }
+  applyPublicChrome();
 }
 
 async function loadTiers() {
@@ -796,11 +973,11 @@ function enterPublicApp(opts) {
   }
   publicMode = true;
   store.token = null;
-  store.api = $("api").value.trim() || DEFAULT_API;
+  store.api = ($("api") && $("api").value.trim()) || DEFAULT_API;
   $("loginView").classList.add("hidden");
   $("appView").classList.remove("hidden");
   $("logout").classList.toggle("hidden", publicLandingWithoutDemo());
-  $("who").textContent = "public Tier 1";
+  $("who").textContent = publicLandingWithoutDemo() ? "" : "public Tier 1";
   const tier1 = document.querySelector("input[name=scanMode][value=tier1_passive]");
   if (tier1) tier1.checked = true;
   if ($("scanConsent")) $("scanConsent").checked = false;
@@ -809,6 +986,7 @@ function enterPublicApp(opts) {
   $("scanAll").classList.add("hidden");
   const lab = $("labSection");
   if (lab) lab.classList.add("hidden");
+  applyPublicChrome();
 }
 
 function enterPublicLanding() {
@@ -1523,7 +1701,44 @@ function beginDock(sess) {
   sess.dockBackup = setTimeout(go, 1400);
 }
 
+function publicCheckHTML(name, url) {
+  PHASES = TIER1_PHASES.slice();
+  const phases = PHASES.map((p, i) => `
+    <li data-phase="${p}"><span class="ph-node">${i + 1}</span><span class="ph-name">${p}</span><span class="ph-state">queued</span></li>`).join("");
+  const tiles = ["high", "medium", "low", "info"].map(t =>
+    `<div class="sev-tile t-${t} zero" data-tier="${t}"><b>0</b><span>${SEV_LABEL[t]}</span></div>`).join("");
+  return `
+    <div class="theater public-progress" aria-live="polite">
+      <div class="theater-top">
+        <div class="tt-target">
+          <div id="livePill" class="live-pill"><span id="liveDot" class="live-dot"></span><span id="liveWord">CHECKING</span></div>
+          <h2 class="target-name">${esc(name || url)}</h2>
+          <div class="target-url">${esc(url)}</div>
+        </div>
+        <div class="clock-box"><span>ELAPSED</span><div id="clock" class="clock">00:00</div></div>
+      </div>
+      <ol id="phaseRail" class="phase-rail">${phases}</ol>
+      <div id="hero" class="hero">
+        <div id="heroKicker" class="hero-kicker">STARTING</div>
+        <div id="heroTitle" class="hero-title">Preparing a passive check</div>
+        <div id="heroSub" class="hero-sub">One GET, TLS, headers, cookies, and public DNS. No crawl and no login.</div>
+      </div>
+      <div class="scoreboard">
+        <div class="score-total"><b id="foundCount">0</b><div><span>OBSERVATIONS</span><small>live as they land</small></div></div>
+        <div class="sev-tiles">${tiles}</div>
+      </div>
+      <div class="feed-wrap">
+        <div class="feed-head"><h3>Observations</h3></div>
+        <div id="feed" class="feed"><div id="feedEmpty" class="feed-empty">Posture notes appear here as the check reads the response.</div></div>
+      </div>
+      <div id="lanes" class="lanes hidden"></div>
+      <div id="dedupe" class="dedupe"></div>
+      <div id="report" class="report"></div>
+    </div>`;
+}
+
 function theaterHTML(name, url) {
+  if (publicMode && publicLandingWithoutDemo()) return publicCheckHTML(name, url);
   PHASES = (selectedMode() === "tier1_passive" ? TIER1_PHASES : TIER2_PHASES).slice();
   const phases = PHASES.map((p, i) => `
     <li data-phase="${p}"><span class="ph-node">${i + 1}</span><span class="ph-name">${p}</span><span class="ph-state">queued</span></li>`).join("");
@@ -1618,9 +1833,9 @@ function setHero(kicker, title, sub, tone) {
   const hero = $("hero");
   if (!hero) return;
   hero.className = "hero" + (tone ? " tone-" + tone : "");
-  $("heroKicker").textContent = kicker || "";
-  $("heroTitle").textContent = title || "";
-  $("heroSub").textContent = sub || "";
+  if ($("heroKicker")) $("heroKicker").textContent = kicker || "";
+  if ($("heroTitle")) $("heroTitle").textContent = title || "";
+  if ($("heroSub")) $("heroSub").textContent = sub || "";
 }
 
 function setLive(word, kind) {
@@ -1705,6 +1920,11 @@ function ensureLane(sess, name) {
   if (!name) name = "agent";
   if (sess.lanes[name]) return sess.lanes[name];
   const host = $("lanes");
+  if (!host) {
+    const lane = { running: 0, done: 0, findings: 0, expected: null, el: document.createElement("section"), ticks: {} };
+    sess.lanes[name] = lane;
+    return lane;
+  }
   const wait = host && host.querySelector(".lane-wait");
   if (wait) wait.remove();
   const el = document.createElement("section");
@@ -1725,6 +1945,7 @@ function ensureLane(sess, name) {
 function paintLane(lane) {
   const status = lane.el.querySelector(".lane-status");
   const count = lane.el.querySelector(".lane-count");
+  if (!status || !count) return;
   count.textContent = String(lane.findings);
   if (lane.running > 0) {
     lane.el.classList.add("running");
@@ -1771,8 +1992,8 @@ function apply(sess, ev) {
   const type = ev.type;
   if (type === "scan_started") {
     if (ev.run_id) sess.runId = ev.run_id;
-    setLive("LIVE");
-    setHero("LIVE", "Scan started", ev.run_id ? "run " + ev.run_id : "", "");
+    setLive(publicMode ? "CHECKING" : "LIVE");
+    setHero(publicMode ? "CHECKING" : "LIVE", publicMode ? "Passive check started" : "Scan started", publicMode ? "Reading the public response. Nothing is probed or exploited." : (ev.run_id ? "run " + ev.run_id : ""), "");
     (ev.agents || []).forEach(name => ensureLane(sess, name));
     refreshAudit();
     return;
@@ -1788,7 +2009,7 @@ function apply(sess, ev) {
     } else if (ev.status === "finished") {
       if (li) { li.classList.remove("active"); li.classList.add("done"); }
       const detail = phaseDetail(ev.phase, ev.detail);
-      if (detail) $("heroSub").textContent = detail;
+      if (detail && $("heroSub")) $("heroSub").textContent = detail;
       if (ev.phase === "PLAN" && ev.detail && ev.detail.by_agent) {
         const planned = ev.detail.by_agent;
         Object.keys(sess.lanes).forEach(name => {
@@ -1813,9 +2034,11 @@ function apply(sess, ev) {
       const tick = document.createElement("i");
       tick.className = "tick running";
       tick.title = label;
-      lane.el.querySelector(".ticks").appendChild(tick);
+      const ticks = lane.el.querySelector(".ticks");
+      if (ticks) ticks.appendChild(tick);
       if (ev.unit_id) lane.ticks[ev.unit_id] = tick;
-      if (label) lane.el.querySelector(".lane-label").textContent = label;
+      const startedLabel = lane.el.querySelector(".lane-label");
+      if (label && startedLabel) startedLabel.textContent = label;
     } else if (ev.status === "finished") {
       lane.running = Math.max(0, lane.running - 1);
       lane.done++;
@@ -1824,7 +2047,8 @@ function apply(sess, ev) {
       if (!Number(ev.findings)) {
         if (tick) tick.classList.add("done");
       }
-      lane.el.querySelector(".lane-label").textContent = label ? `${label} · done` : "done";
+      const laneLabel = lane.el.querySelector(".lane-label");
+      if (laneLabel) laneLabel.textContent = label ? `${label} · done` : "done";
     }
     paintLane(lane);
     return;
@@ -1855,7 +2079,8 @@ function apply(sess, ev) {
       <div class="finding-title">${esc(ev.title || "Finding")}</div>
       <div class="finding-evi">${esc(ev.evidence || "")}</div>
       ${ev.fix ? `<div class="finding-fix"><em>Fix:</em> ${esc(ev.fix)}</div>` : ""}`;
-    $("feed").prepend(card);
+    const feed = $("feed");
+    if (feed) feed.prepend(card);
     if (tierOf(sev) === "high") spotlight(sess, ev, sev);
     return;
   }
@@ -1923,10 +2148,17 @@ function finishScan(sess, ev) {
   paintRail(false);
   const summary = ev.summary || {};
   const total = summary.total ?? 0;
-  setHero("COMPLETE", `${total} in the report`, `${summary.confirmed ?? 0} confirmed · ${summary.unverified ?? 0} unverified · ${summary.rejected ?? 0} rejected`, "ok");
+  if (publicMode) {
+    setHero("COMPLETE", "Posture check complete", `${total} observation${total === 1 ? "" : "s"} in the report`, "ok");
+  } else {
+    setHero("COMPLETE", `${total} in the report`, `${summary.confirmed ?? 0} confirmed · ${summary.unverified ?? 0} unverified · ${summary.rejected ?? 0} rejected`, "ok");
+  }
   const raw = sess.rawCount || 0;
-  if (raw !== total) {
-    const note = $("dedupe");
+  const note = $("dedupe");
+  if (publicMode) {
+    if (note) note.textContent = "";
+    document.querySelectorAll(".public-progress .feed-wrap, .public-progress .scoreboard").forEach(el => el.classList.add("hidden"));
+  } else if (raw !== total) {
     if (note) note.textContent = `Report kept ${total} after deduping ${raw} raw finding${raw === 1 ? "" : "s"}.`;
   }
   const name = document.querySelector(".target-name");
@@ -2124,7 +2356,8 @@ async function scan(url, name) {
   $("result").innerHTML = theaterHTML(name, url);
   document.body.classList.add("has-scan");
   if (projector) placeActivity(true);
-  $("theaterProj").addEventListener("click", () => setProjector(!projector));
+  const theaterProj = $("theaterProj");
+  if (theaterProj) theaterProj.addEventListener("click", () => setProjector(!projector));
   syncProjectorButtons();
   paintRail(false);
   paintMock(url, { title: name || hostOf(url) });
@@ -2146,6 +2379,7 @@ async function scan(url, name) {
     if (publicScan && (!$("scanConsent") || !$("scanConsent").checked)) {
       setLive("STOPPED", "bad");
       setHero("BLOCKED", "Consent required", "Tick the consent box before a public Tier 1 check.", "bad");
+      showConsentHint(true);
       return;
     }
     const headers = { "Content-Type":"application/json" };
@@ -2174,7 +2408,9 @@ async function scan(url, name) {
         setHero("BUSY", msg, "The concurrency cap is full. Stop a scan or retry.", "bad");
         stageStamp("BUSY");
       } else if (res.status === 403) {
-        setHero("BLOCKED", msg, "The allowlist check runs before a scan starts — nothing was sent to this host.", "bad");
+        setHero("BLOCKED", msg, publicScan
+          ? "The safety check refused this host before any request was sent."
+          : "The allowlist check runs before a scan starts — nothing was sent to this host.", "bad");
         stageStamp("BLOCKED");
       } else {
         setHero("BLOCKED", msg, "", "bad");
@@ -2227,7 +2463,115 @@ async function scanAll() {
   for (const t of (window._targets || [])) await scan(t.url, t.name);
 }
 
+function isVersionAdvisory(f) {
+  const title = String((f && f.title) || "");
+  const evidence = String((f && f.evidence) || "");
+  const note = String((f && f.verify_note) || "");
+  const blob = title + " " + evidence + " " + note;
+  if (/CVE-\d{4}-\d+/i.test(blob)) return true;
+  if (/version appears vulnerable/i.test(blob)) return true;
+  if (/passive banner/i.test(note)) return true;
+  if (/\bunconfirmed\b/i.test(title) && /version|banner|advisory/i.test(blob)) return true;
+  return false;
+}
+
+function findingTrust(f) {
+  if (isVersionAdvisory(f)) return "advisory";
+  if (f && f.verdict === "confirmed") return "confirmed";
+  const layer = String((f && f.layer) || "").toLowerCase();
+  if (["transport", "config", "cookie", "dns", "info"].includes(layer) && !(f && f.verdict === "rejected")) {
+    return "confirmed";
+  }
+  if (f && f.verdict === "unverified") return "advisory";
+  return "confirmed";
+}
+
+function severityCounts(findings) {
+  const counts = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
+  (findings || []).forEach(f => { counts[sevOf(f.severity)] += 1; });
+  return counts;
+}
+
+function postureGrade(d) {
+  const findings = (d && d.findings) || [];
+  const counts = severityCounts(findings);
+  let score = 100;
+  score -= counts.critical * 28;
+  score -= counts.high * 16;
+  score -= counts.medium * 7;
+  score -= counts.low * 2;
+  const posture = (d && d.posture) || {};
+  const headers = posture.headers || {};
+  const present = Array.isArray(headers.present) ? headers.present.length : Number(String(headers.score || "0").split("/")[0]) || 0;
+  if (present <= 2) score -= 10;
+  else if (present <= 4) score -= 4;
+  const tls = posture.tls || {};
+  if (tls.expired || tls.verify_error) score -= 18;
+  const redirect = posture.http_redirect || {};
+  if (redirect.plaintext) score -= 10;
+  const dns = posture.dns || {};
+  if (dns.spf && dns.spf.present === false) score -= 4;
+  if (dns.dmarc && dns.dmarc.present === false) score -= 4;
+  if (dns.caa && dns.caa.present === false) score -= 2;
+  const mixed = posture.mixed_content || [];
+  if (mixed.length) score -= Math.min(8, mixed.length * 2);
+  score = Math.max(0, Math.min(100, score));
+  let grade = "A";
+  if (score < 90) grade = "B";
+  if (score < 80) grade = "C";
+  if (score < 70) grade = "D";
+  if (score < 60) grade = "F";
+  if (counts.critical) grade = "F";
+  else if (counts.high && (grade === "A" || grade === "B" || grade === "C")) grade = "D";
+  const labels = { A: "Strong posture", B: "Good posture", C: "Needs attention", D: "Weak posture", F: "Poor posture" };
+  return { grade, score, label: labels[grade], counts };
+}
+
+function headerTone(score) {
+  const present = Number(String(score || "0/6").split("/")[0]) || 0;
+  if (present >= 6) return "pass";
+  if (present >= 3) return "warn";
+  return "fail";
+}
+
+function tlsTone(tls, redirect) {
+  if ((tls && (tls.expired || tls.verify_error || tls.error)) || (redirect && redirect.plaintext)) return "fail";
+  const version = String((tls && tls.version) || "");
+  if (!version || /TLSv1(\.0|\.1)?$|SSLv/i.test(version)) return "warn";
+  if (redirect && redirect.redirects_to_https === false && redirect.http_url) return "warn";
+  return "pass";
+}
+
+function dnsTone(dns) {
+  const spf = (dns && dns.spf) || {};
+  const dmarc = (dns && dns.dmarc) || {};
+  const caa = (dns && dns.caa) || {};
+  if (spf.policy === "skipped") return "warn";
+  const spfOk = spf.present && (spf.policy === "-all" || spf.policy === "~all");
+  const dmarcOk = dmarc.present && (dmarc.policy === "quarantine" || dmarc.policy === "reject");
+  if (spfOk && dmarcOk && caa.present) return "pass";
+  if (!spf.present || !dmarc.present) return "fail";
+  return "warn";
+}
+
+function cookieTone(d) {
+  const findings = ((d && d.findings) || []).filter(f => /cookie/i.test(f.layer || "") || /cookie/i.test(f.title || ""));
+  const mixed = (((d && d.posture) || {}).mixed_content || []).length;
+  if (!findings.length && !mixed) return "pass";
+  if (findings.some(f => sevOf(f.severity) === "high" || sevOf(f.severity) === "critical") || mixed >= 3) return "fail";
+  return "warn";
+}
+
+function showConsentHint(on) {
+  const hint = $("consentHint");
+  if (hint) hint.classList.toggle("hidden", !on);
+}
+
 function renderResult(name, d, target) {
+  if (publicMode || (d && (d.mode === "tier1_passive" || d.posture))) {
+    (target || $("result")).innerHTML = tier1ReportHTML(name, d);
+    return;
+  }
   const s = d.summary || {}, m = d.machines || {}, fp = d.fingerprint || {};
   const rows = (d.findings || []).map(f => {
     const sev = sevOf(f.severity);
@@ -2273,15 +2617,88 @@ function postureHTML(d) {
   const dmarc = dns.dmarc || {};
   const caa = dns.caa || {};
   const mixed = p.mixed_content || [];
+  const redirect = p.http_redirect || {};
+  const cookieFindings = ((d && d.findings) || []).filter(f => /cookie/i.test(f.layer || "") || /Cookie '/.test(f.title || ""));
+  const redirectLabel = redirect.redirects_to_https ? "HTTP redirects to HTTPS"
+    : redirect.plaintext ? "HTTP does not redirect to HTTPS"
+    : "HTTPS already in use";
   return `
-    <div class="section-head"><h2>Tier 1 posture summary</h2></div>
-    <div class="posture-grid">
-      <div class="stat"><b>${esc(tls.version || "n/a")}</b> TLS · ${esc(tls.cipher || "no cipher")}</div>
-      <div class="stat"><b>${esc(headers.score || "0/6")}</b> security headers present</div>
-      <div class="stat"><b>${esc(spf.policy || "unknown")}</b> SPF</div>
-      <div class="stat"><b>${esc(dmarc.policy || "unknown")}</b> DMARC</div>
-      <div class="stat"><b>${caa.present ? "present" : "missing"}</b> CAA</div>
-      <div class="stat"><b>${mixed.length}</b> mixed-content references</div>
+    <div class="section-head"><h2>Posture scorecard</h2></div>
+    <div class="scorecard">
+      <article class="score-card ${tlsTone(tls, redirect)}">
+        <h3>TLS &amp; HTTPS</h3>
+        <b>${esc(tls.version || "n/a")}</b>
+        <p>${esc(tls.cipher || "no cipher")} · ${esc(redirectLabel)}</p>
+      </article>
+      <article class="score-card ${headerTone(headers.score)}">
+        <h3>Security Headers</h3>
+        <b>${esc(headers.score || "0/6")}</b>
+        <p>${(headers.missing || []).length ? "Missing " + esc((headers.missing || []).join(", ")) : "Core browser protections are present."}</p>
+      </article>
+      <article class="score-card ${dnsTone(dns)}">
+        <h3>Email &amp; DNS Auth</h3>
+        <b>SPF ${esc(spf.policy || "unknown")}</b>
+        <p>DMARC ${esc(dmarc.policy || "unknown")} · CAA ${caa.present ? "present" : "missing"}</p>
+      </article>
+      <article class="score-card ${cookieTone(d)}">
+        <h3>Cookies &amp; Mixed Content</h3>
+        <b>${cookieFindings.length ? cookieFindings.length + " cookie flag issue" + (cookieFindings.length === 1 ? "" : "s") : "Cookie flags look clean"}</b>
+        <p>${mixed.length} mixed-content reference${mixed.length === 1 ? "" : "s"}</p>
+      </article>
+    </div>`;
+}
+
+function findingCardHTML(f) {
+  const sev = sevOf(f.severity);
+  const trust = findingTrust(f);
+  const advisory = trust === "advisory";
+  return `
+    <article class="report-card sev-${sev}">
+      <div class="finding-top">
+        <span class="sev-tag sev-${sev}">${esc(SEV_LABEL[sev])}</span>
+        <span class="trust-badge ${advisory ? "trust-advisory" : "trust-confirmed"}">${advisory ? "Unconfirmed · Version advisory" : "Confirmed check"}</span>
+      </div>
+      <h4>${esc(f.title)}</h4>
+      <p class="obs"><strong>What we observed:</strong> ${esc(f.evidence || "No extra detail was recorded.")}</p>
+      <p class="fixline"><strong>How to fix:</strong> ${esc(f.fix || "Review this observation and apply the matching secure default.")}</p>
+      ${advisory ? '<p class="advisory-note">Passive banner checks cannot confirm exploitability without authorized verification.</p>' : ""}
+    </article>`;
+}
+
+function tier1ReportHTML(name, d) {
+  const findings = d.findings || [];
+  const grade = postureGrade(d);
+  const counts = grade.counts;
+  const highCount = counts.critical + counts.high;
+  const groups = [
+    { label: "Critical / High", items: findings.filter(f => ["critical", "high"].includes(sevOf(f.severity))) },
+    { label: "Medium", items: findings.filter(f => sevOf(f.severity) === "medium") },
+    { label: "Low", items: findings.filter(f => sevOf(f.severity) === "low") },
+    { label: "Info", items: findings.filter(f => sevOf(f.severity) === "info") },
+  ];
+  const grouped = findings.length ? groups.filter(g => g.items.length).map(g => `
+    <section class="finding-group">
+      <h3>${esc(g.label)} · ${g.items.length}</h3>
+      ${g.items.map(findingCardHTML).join("")}
+    </section>`).join("") : '<div class="all-clear">All clear. This passive check did not record posture findings.</div>';
+  return `
+    <div class="tier1-report">
+      <h2>Posture report — ${esc(name)} <span class="muted">(${esc(d.target || "")})</span></h2>
+      <div class="exec-summary">
+        <div class="grade-pill grade-${grade.grade}"><b>${esc(grade.grade)}</b><span>${esc(grade.label)}</span></div>
+        <div>
+          <div class="scope-badge">Passive check · 1 GET · zero active probes</div>
+          <div class="sev-counts">
+            <span>Critical/High ${highCount}</span>
+            <span>Medium ${counts.medium}</span>
+            <span>Low ${counts.low}</span>
+            <span>Info ${counts.info}</span>
+          </div>
+          <p class="muted" style="margin:8px 0 0">Score ${grade.score}/100 from observed TLS, headers, DNS, cookies, and findings. Version advisories stay unconfirmed.</p>
+        </div>
+      </div>
+      ${postureHTML(d)}
+      ${grouped}
     </div>`;
 }
 
@@ -2333,7 +2750,7 @@ document.addEventListener("fullscreenchange", () => {
 document.addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.target && e.target.closest && e.target.closest("input, textarea, select, [contenteditable]")) return;
-  if (e.key === "p" || e.key === "P") { e.preventDefault(); setProjector(!projector); }
+  if ((e.key === "p" || e.key === "P") && !publicLandingWithoutDemo()) { e.preventDefault(); setProjector(!projector); }
   else if (e.key === "Escape" && projector) setProjector(false);
 });
 
@@ -2356,10 +2773,15 @@ function doLogout(){
 
 function onScanForm(e) {
   e.preventDefault();
-  const raw = ($("targetUrl").value || "").trim();
-  if (!raw) return;
-  const url = /^https?:\/\//i.test(raw) ? raw : "http://" + raw;
+  const publicCheck = publicMode || publicLandingWithoutDemo();
+  const url = normalizeTargetUrl($("targetUrl").value, publicCheck);
+  if (!url) return;
   $("targetUrl").value = url;
+  if (publicCheck && (!$("scanConsent") || !$("scanConsent").checked)) {
+    showConsentHint(true);
+    return;
+  }
+  showConsentHint(false);
   scan(url, hostOf(url));
 }
 
@@ -2374,7 +2796,9 @@ if ($("publicContinue")) $("publicContinue").addEventListener("click", enterPubl
 document.querySelectorAll("input[name=scanMode]").forEach(el => el.addEventListener("change", paintTierCards));
 $("api").value = store.api;
 if (/[?&]projector=1\b/.test(location.search)) setProjector(true);
+if ($("scanConsent")) $("scanConsent").addEventListener("change", () => showConsentHint(false));
 loadTiers().then(() => {
+  applyPublicChrome();
   if (publicLandingWithoutDemo()) {
     store.token = null;
     enterPublicLanding();
